@@ -177,7 +177,6 @@ function SinceLastCheck({ detail, last }: { detail: HomeDetail; last: Check }) {
   const rows: { label: string; then: number | null; now: number | null; higherIsBetter: boolean; pct?: boolean }[] = [
     { label: 'Compliance', then: last.compliancePct, now: detail.compliancePct, higherIsBetter: true, pct: true },
     { label: 'Expired', then: last.expired, now: detail.counts.expired, higherIsBetter: false },
-    { label: 'Never completed', then: last.missing, now: detail.counts.missing, higherIsBetter: false },
     { label: 'Expiring in 60 days', then: last.expiring, now: detail.counts.expiring, higherIsBetter: false },
     { label: 'Allocated, not done', then: last.allocated, now: detail.counts.allocated, higherIsBetter: false },
     ...(detail.ldaApplies ? [{ label: 'Oliver McGowan', then: last.ldaPct, now: detail.ldaPct, higherIsBetter: true, pct: true }] : []),
@@ -227,7 +226,6 @@ function CheckHistory({ checks }: { checks: Check[] }) {
             <th className={`${cell} font-bold text-right`}>Compliance</th>
             <th className={`${cell} font-bold text-right`}>Change</th>
             <th className={`${cell} font-bold text-center`}>Expired</th>
-            <th className={`${cell} font-bold text-center`}>Never done</th>
             <th className={`${cell} font-bold text-center`}>Expiring</th>
             <th className={`${cell} font-bold text-center`}>Oliver McGowan</th>
           </tr>
@@ -243,7 +241,6 @@ function CheckHistory({ checks }: { checks: Check[] }) {
                 <td className={`${cell} text-right font-black tabular-nums ${band(c.compliancePct).text}`}>{pctText(c.compliancePct)}</td>
                 <td className={`${cell} text-right tabular-nums`}>{before ? <Delta now={c.compliancePct} before={before.compliancePct} higherIsBetter pct /> : <span className="text-slate-400">first</span>}</td>
                 <td className={`${cell} text-center tabular-nums`}>{c.expired}</td>
-                <td className={`${cell} text-center tabular-nums`}>{c.missing}</td>
                 <td className={`${cell} text-center tabular-nums`}>{c.expiring}</td>
                 <td className={`${cell} text-center tabular-nums`}>{pctText(c.ldaPct)}</td>
               </tr>
@@ -389,7 +386,6 @@ async function downloadExcel(detail: HomeDetail, generated: Generated) {
     ['Staff', detail.staffCount],
     ['Training that applies', detail.required],
     ['Expired', detail.counts.expired],
-    ['Never completed', detail.counts.missing],
     ['Expiring in 60 days', detail.counts.expiring],
     ['Allocated, not completed', detail.counts.allocated],
     ['Learning disability & autism (Oliver McGowan)', detail.ldaApplies ? { value: pctCell(detail.ldaPct), type: Number, format: '0.0%' } : 'Not on matrix'],
@@ -397,20 +393,20 @@ async function downloadExcel(detail: HomeDetail, generated: Generated) {
     ['Hours lost – absences', Math.round(detail.hours.lostAbsence * 10) / 10],
     ['Hours lost – late arrivals', Math.round(detail.hours.lostLate * 10) / 10],
     [],
-    head(['Check snapshot', 'Compliance', 'Oliver McGowan', 'Expired', 'Never completed', 'Expiring', 'Taken by', 'Note']),
+    head(['Check snapshot', 'Compliance', 'Oliver McGowan', 'Expired', 'Expiring', 'Taken by', 'Note']),
     ...[...detail.checks].reverse().map((c) => [
       checkDateTime(c.takenAt),
       { value: pctCell(c.compliancePct), type: Number, format: '0.0%' },
       { value: pctCell(c.ldaPct), type: Number, format: '0.0%' },
-      c.expired, c.missing, c.expiring, c.takenBy || '', c.note || '',
+      c.expired, c.expiring, c.takenBy || '', c.note || '',
     ]),
   ];
 
   const courses = [
-    head(['Course', 'Group', 'Compliance', 'In date', 'Expiring', 'Expired', 'Never completed', 'Allocated', 'N/A', 'Not yet due']),
+    head(['Course', 'Group', 'Compliance', 'In date', 'Expiring', 'Expired', 'Allocated', 'N/A', 'Not yet due']),
     ...detail.courses.map((c) => [
       c.name, c.category, { value: pctCell(c.compliancePct), type: Number, format: '0.0%' },
-      c.counts.in_date, c.counts.expiring, c.counts.expired, c.counts.missing, c.counts.allocated, c.counts.na, c.counts.not_yet_due,
+      c.counts.in_date, c.counts.expiring, c.counts.expired, c.counts.allocated, c.counts.na, c.counts.not_yet_due,
     ]),
   ];
 
@@ -545,7 +541,7 @@ export default function ComplianceReportPage() {
   }, [overview, regulator]);
 
   const totals = useMemo(() => {
-    const t = { required: 0, compliant: 0, delivered: 0, lostAbsence: 0, lostLate: 0, expired: 0, missing: 0 };
+    const t = { required: 0, compliant: 0, delivered: 0, lostAbsence: 0, lostLate: 0, expired: 0 };
     for (const h of homes) {
       t.required += h.required;
       t.compliant += h.counts.in_date + h.counts.expiring;
@@ -553,7 +549,6 @@ export default function ComplianceReportPage() {
       t.lostAbsence += h.hours.lostAbsence;
       t.lostLate += h.hours.lostLate;
       t.expired += h.counts.expired;
-      t.missing += h.counts.missing;
     }
     return { ...t, pct: t.required ? Math.round((t.compliant / t.required) * 1000) / 10 : null };
   }, [homes]);
@@ -611,7 +606,7 @@ export default function ComplianceReportPage() {
 
             <div className="grid grid-cols-2 md:grid-cols-4 print:grid-cols-4 gap-4 print:gap-2 mb-6 print:mb-3">
               <Tile label="Overall compliance" value={pctText(totals.pct)} tone={band(totals.pct).text} sub={`${band(totals.pct).label} · ${homes.length} home${homes.length === 1 ? '' : 's'}`} />
-              <Tile label="Expired" value={String(totals.expired)} sub={`${totals.missing} never completed`} />
+              <Tile label="Expired" value={String(totals.expired)} sub="past their expiry date" />
               <Tile label="Hours delivered" value={formatHours(totals.delivered)} sub={PERIOD_LABELS[periodKey]} />
               <Tile label="Hours lost" value={formatHours(totals.lostAbsence + totals.lostLate)} sub={`${formatHours(totals.lostAbsence)} absences · ${formatHours(totals.lostLate)} late`} />
             </div>
@@ -623,7 +618,6 @@ export default function ComplianceReportPage() {
                     <th className={th}>Home</th>
                     <th className={th}>Compliance</th>
                     <th className={`${th} text-center`}>Expired</th>
-                    <th className={`${th} text-center`}>Never done</th>
                     <th className={`${th} text-center`}>Expiring</th>
                     <th className={`${th} text-center`}>Allocated</th>
                     <th className={`${th} text-center`}>Oliver McGowan</th>
@@ -635,7 +629,7 @@ export default function ComplianceReportPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                   {homes.length === 0 && (
-                    <tr><td colSpan={11} className="p-8 text-center text-slate-500">No homes match this filter.</td></tr>
+                    <tr><td colSpan={10} className="p-8 text-center text-slate-500">No homes match this filter.</td></tr>
                   )}
                   {homes.map((h) => (
                     <tr key={h.locationId} className="print:break-inside-avoid hover:bg-slate-50 dark:hover:bg-slate-700/40 cursor-pointer" onClick={() => openHome(h.locationId)}>
@@ -645,7 +639,6 @@ export default function ComplianceReportPage() {
                       </td>
                       <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px]"><PctBar pct={h.compliancePct} /><Change now={h.compliancePct} before={h.previous} /></td>
                       <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center font-bold tabular-nums">{h.counts.expired}</td>
-                      <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center font-bold tabular-nums">{h.counts.missing}</td>
                       <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center tabular-nums">{h.counts.expiring}</td>
                       <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center tabular-nums">{h.counts.allocated}</td>
                       <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center tabular-nums">{h.ldaApplies ? pctText(h.ldaPct) : <span className="text-slate-400">–</span>}</td>
@@ -709,7 +702,7 @@ export default function ComplianceReportPage() {
 
             <div className="grid grid-cols-2 md:grid-cols-4 print:grid-cols-4 gap-4 print:gap-2 mb-4 print:mb-2">
               <Tile label="Compliance" value={pctText(d.compliancePct)} tone={band(d.compliancePct).text} sub={<>{band(d.compliancePct).label} · {d.staffCount} staff<br /><Change now={d.compliancePct} before={d.previous} /></>} />
-              <Tile label="Expired" value={String(d.counts.expired)} sub={`${d.counts.missing} never completed`} tone="text-red-600 dark:text-red-400" />
+              <Tile label="Expired" value={String(d.counts.expired)} sub="past their expiry date" tone="text-red-600 dark:text-red-400" />
               <Tile label="Expiring in 60 days" value={String(d.counts.expiring)} sub={`${d.counts.allocated} allocated, not done`} />
               <Tile label="Oliver McGowan" value={d.ldaApplies ? pctText(d.ldaPct) : '–'} tone={d.ldaApplies ? band(d.ldaPct).text : undefined} sub={d.ldaApplies ? 'Learning disability & autism training' : 'Not on this home’s matrix'} />
             </div>
@@ -757,7 +750,6 @@ export default function ComplianceReportPage() {
                     <th className={`${th} text-center`}>In date</th>
                     <th className={`${th} text-center`}>Expiring</th>
                     <th className={`${th} text-center`}>Expired</th>
-                    <th className={`${th} text-center`}>Never done</th>
                     <th className={`${th} text-center`}>Allocated</th>
                     <th className={`${th} text-center`}>N/A</th>
                   </tr>
@@ -766,7 +758,7 @@ export default function ComplianceReportPage() {
                   {d.courses.map((c, i) => (
                     <Fragment key={c.name}>
                       {(i === 0 || d.courses[i - 1].category !== c.category) && (
-                        <tr className="bg-slate-50/60 dark:bg-slate-900/30"><td colSpan={8} className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500">{c.category}</td></tr>
+                        <tr className="bg-slate-50/60 dark:bg-slate-900/30"><td colSpan={7} className="px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500">{c.category}</td></tr>
                       )}
                       <tr className={`print:break-inside-avoid ${c.isLda ? 'bg-blue-50/60 dark:bg-blue-950/20' : ''}`}>
                         <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] font-bold text-sm">{c.name}{c.isLda && <span className="ml-2 text-[10px] font-black text-blue-600 dark:text-blue-300">CQC REQUIRED</span>}</td>
@@ -774,7 +766,6 @@ export default function ComplianceReportPage() {
                         <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center tabular-nums">{c.counts.in_date}</td>
                         <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center tabular-nums">{c.counts.expiring}</td>
                         <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center tabular-nums font-bold">{c.counts.expired}</td>
-                        <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center tabular-nums font-bold">{c.counts.missing}</td>
                         <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center tabular-nums">{c.counts.allocated}</td>
                         <td className="p-3 print:px-1.5 print:py-1 print:text-[9.5px] text-center tabular-nums text-slate-500">{c.counts.na}</td>
                       </tr>
