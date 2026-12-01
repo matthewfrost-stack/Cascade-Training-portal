@@ -365,6 +365,9 @@ Always-on workspace constraints that apply to every agent invocation.
 ### Level 5: "add person" picker leaves out head office and schools (2026-11-25)
 - `buildLevel5` only offers staff linked to at least one location with `care_cert_required` (so With Group / head office and the schools are left out once unticked in Manage Venues). People already on the Level 5 list are unaffected.
 
+### Compliance report: "Never done" removed (2026-12-01)
+- `/reports/compliance` no longer shows the never-completed count: removed from the all-homes table, the Expired tiles, "Since the last check", check history, the By course table and the Excel export. Never-completed cells still count against the compliance % (unchanged), and the by-person list (screen + PDF) still shows "Never completed" so managers know who to book. Snapshots still save the `missing` number; it just isn't shown.
+
 ### Level 3: "Not started" no longer shows as "On track" (2026-12-01)
 - New band `not_started` in `src/lib/diploma.ts` (grey ⚪ "Not started"). Someone marked Not started is never green: they show "Not started" for their first 3 months (`ENROL_WITHIN_MONTHS`), then 🟡 "Not enrolled yet", then 🟠 due soon / 🔴 overdue as before. Only Enrolled / In progress people can be "On track". In the filter, Excel export and the compliance report (counts as needing action). No migration.
 - Starting the course late does not move the deadline: it stays 2 years from starting a care role (reg 32(5)); only a reg 32(6) deferral changes it.
