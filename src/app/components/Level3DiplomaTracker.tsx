@@ -25,11 +25,12 @@ const BAND_STYLE: Record<DiplomaBand, string> = {
   no_start_date: 'bg-slate-500/15 text-slate-700 dark:text-slate-200 border-slate-500/30',
   due_soon: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30',
   not_enrolled: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300 border-yellow-500/30',
+  not_started: 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20',
   on_track: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
   done: 'bg-emerald-600/20 text-emerald-800 dark:text-emerald-200 border-emerald-600/40',
   not_required: 'bg-slate-500/10 text-slate-500 border-slate-500/20',
 };
-const BAND_ICON: Record<DiplomaBand, string> = { overdue: '🔴', no_start_date: '❔', due_soon: '🟠', not_enrolled: '🟡', on_track: '🟢', done: '✅', not_required: '–' };
+const BAND_ICON: Record<DiplomaBand, string> = { overdue: '🔴', no_start_date: '❔', due_soon: '🟠', not_enrolled: '🟡', not_started: '⚪', on_track: '🟢', done: '✅', not_required: '–' };
 
 const card = 'rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-sm';
 const input = 'w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-900 dark:text-slate-100 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500';
@@ -331,7 +332,7 @@ export default function Level3DiplomaTracker() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               <Tile label="Qualified" value={summary.pctQualified === null ? '–' : `${summary.pctQualified}%`} sub={`${summary.qualified} of ${summary.required} who need it`} tone="text-emerald-600 dark:text-emerald-400" />
               <Tile label="Overdue" value={String(summary.counts.overdue)} sub="past the 2-year deadline" tone={summary.counts.overdue ? 'text-red-600 dark:text-red-400' : ''} />
-              <Tile label="Due within 6 months" value={String(summary.counts.due_soon)} sub={`${summary.counts.not_enrolled} not enrolled yet`} tone={summary.counts.due_soon ? 'text-orange-600 dark:text-orange-400' : ''} />
+              <Tile label="Due within 6 months" value={String(summary.counts.due_soon)} sub={`${summary.counts.not_started} not started · ${summary.counts.not_enrolled} not enrolled yet`} tone={summary.counts.due_soon ? 'text-orange-600 dark:text-orange-400' : ''} />
               <Tile label="Start date needed" value={String(summary.counts.no_start_date)} sub="deadline can’t be worked out" tone={summary.counts.no_start_date ? 'text-amber-600' : ''} />
             </div>
 

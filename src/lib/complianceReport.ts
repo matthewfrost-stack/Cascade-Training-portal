@@ -229,9 +229,9 @@ function summarise(
 type Qualifications = { diploma: Map<string, QualSummary>; careCert: Map<string, QualSummary> };
 
 const TONE: Record<string, QualTone> = {
-  overdue: 'bad', no_start_date: 'warn', due_soon: 'warn', not_enrolled: 'warn', on_track: 'ok', done: 'done', not_required: 'muted',
+  overdue: 'bad', no_start_date: 'warn', due_soon: 'warn', not_enrolled: 'warn', not_started: 'warn', on_track: 'ok', done: 'done', not_required: 'muted',
 };
-const ACTION_BANDS = new Set(['overdue', 'no_start_date', 'due_soon', 'not_enrolled']);
+const ACTION_BANDS = new Set(['overdue', 'no_start_date', 'due_soon', 'not_enrolled', 'not_started']);
 
 function summariseQualification(
   people: { name: string; band: string; dueDate: string | null; extendedTo?: string | null }[],

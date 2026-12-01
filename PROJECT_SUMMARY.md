@@ -365,6 +365,10 @@ Always-on workspace constraints that apply to every agent invocation.
 ### Level 5: "add person" picker leaves out head office and schools (2026-11-25)
 - `buildLevel5` only offers staff linked to at least one location with `care_cert_required` (so With Group / head office and the schools are left out once unticked in Manage Venues). People already on the Level 5 list are unaffected.
 
+### Level 3: "Not started" no longer shows as "On track" (2026-12-01)
+- New band `not_started` in `src/lib/diploma.ts` (grey ⚪ "Not started"). Someone marked Not started is never green: they show "Not started" for their first 3 months (`ENROL_WITHIN_MONTHS`), then 🟡 "Not enrolled yet", then 🟠 due soon / 🔴 overdue as before. Only Enrolled / In progress people can be "On track". In the filter, Excel export and the compliance report (counts as needing action). No migration.
+- Starting the course late does not move the deadline: it stays 2 years from starting a care role (reg 32(5)); only a reg 32(6) deferral changes it.
+
 ### Attendance reasons managed by admins; edit reasons from the Intelligence Hub (2026-11-25)
 - New table `attendance_reasons` (kind `late`/`absence`, label, sort_order, is_active; migration `20261125120000_attendance_reasons.sql`, seeded with the old fixed lists). Read: any logged-in user; write: admins only (RLS). Managed in Admin → Setup → **Attendance Reasons** (`AttendanceReasonsModal.tsx`). Removing a reason only hides it; bookings keep the text they were saved with. Shared helpers in `src/lib/attendanceReasons.ts` (`useAttendanceReasons` falls back to the built-in lists if the table isn't there; `reasonOptions` keeps a booking's current value in the dropdown).
 - Booking window (`BookingModal.tsx`) lateness and absence dropdowns use the list (unchanged otherwise).
@@ -571,4 +575,4 @@ Edit `src/lib/permissions.ts` — all permission gates read from here.
 
 ---
 
-*Last updated: 2026-11-25*
+*Last updated: 2026-12-01*

@@ -28,20 +28,24 @@ export const STATUS_LABELS: Record<DiplomaStatus, string> = {
   not_required: 'Not required',
 };
 
-/** Where someone stands, worst first. */
-export type DiplomaBand = 'overdue' | 'no_start_date' | 'due_soon' | 'not_enrolled' | 'on_track' | 'done' | 'not_required';
+/**
+ * Where someone stands, worst first. Someone marked "Not started" is never "On track":
+ * they show "Not started" for their first ENROL_WITHIN_MONTHS, then "Not enrolled yet".
+ */
+export type DiplomaBand = 'overdue' | 'no_start_date' | 'due_soon' | 'not_enrolled' | 'not_started' | 'on_track' | 'done' | 'not_required';
 
 export const BAND_LABELS: Record<DiplomaBand, string> = {
   overdue: 'Overdue',
   no_start_date: 'Start date needed',
   due_soon: 'Due within 6 months',
   not_enrolled: 'Not enrolled yet',
+  not_started: 'Not started',
   on_track: 'On track',
   done: 'Qualified',
   not_required: 'Not required',
 };
 
-export const BAND_ORDER: DiplomaBand[] = ['overdue', 'no_start_date', 'due_soon', 'not_enrolled', 'on_track', 'done', 'not_required'];
+export const BAND_ORDER: DiplomaBand[] = ['overdue', 'no_start_date', 'due_soon', 'not_enrolled', 'not_started', 'on_track', 'done', 'not_required'];
 
 export type DiplomaRecord = {
   status: DiplomaStatus;
@@ -81,7 +85,9 @@ export function diplomaBand(record: DiplomaRecord, today: string): DiplomaBand {
   if (!record.startDate || !due) return 'no_start_date';
   if (today > due) return 'overdue';
   if (today >= addMonths(due, -DUE_SOON_MONTHS)) return 'due_soon';
-  if (record.status === 'not_started' && today >= addMonths(record.startDate, ENROL_WITHIN_MONTHS)) return 'not_enrolled';
+  if (record.status === 'not_started') {
+    return today >= addMonths(record.startDate, ENROL_WITHIN_MONTHS) ? 'not_enrolled' : 'not_started';
+  }
   return 'on_track';
 }
 
@@ -99,6 +105,6 @@ export function diplomaSummary(bands: DiplomaBand[]) {
   for (const b of bands) counts[b] += 1;
   const required = bands.length - counts.not_required;
   const qualified = counts.done;
-  const okay = qualified + counts.on_track + counts.not_enrolled + counts.due_soon;
+  const okay = qualified + counts.on_track + counts.not_started + counts.not_enrolled + counts.due_soon;
   return { counts, required, qualified, okay, pctQualified: required ? Math.round((qualified / required) * 1000) / 10 : null };
 }
