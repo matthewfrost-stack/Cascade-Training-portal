@@ -370,6 +370,7 @@ Always-on workspace constraints that apply to every agent invocation.
 
 ### Level 3: probation labels (2026-12-03)
 - The `not_started` band now reads ⚪ **"In probation – ends <date>"** and `not_enrolled` reads **"Probation ended – not enrolled"** (stronger amber, so it stands out; orange stays "due soon"). Probation = `ENROL_WITHIN_MONTHS` (3) from the **company start date** (`probationEnds()` in `src/lib/diploma.ts`; `DiplomaRecord.companyStartDate`), not the children's-home date, so staff who moved from another site aren't put back on probation. Level 3 (children's) only; Level 5 and Care Certificate unchanged. No migration.
+- Compliance report: people **In probation** no longer count as "needs action" and aren't in the action list (grey count only); from the day probation ends they're listed as "Probation ended – not enrolled".
 
 ### Level 3: "Not started" no longer shows as "On track" (2026-12-01)
 - New band `not_started` in `src/lib/diploma.ts` (grey ⚪ "Not started"). Someone marked Not started is never green: they show "Not started" for their first 3 months (`ENROL_WITHIN_MONTHS`), then 🟡 "Not enrolled yet", then 🟠 due soon / 🔴 overdue as before. Only Enrolled / In progress people can be "On track". In the filter, Excel export and the compliance report (counts as needing action). No migration.

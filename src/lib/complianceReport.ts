@@ -229,9 +229,10 @@ function summarise(
 type Qualifications = { diploma: Map<string, QualSummary>; careCert: Map<string, QualSummary> };
 
 const TONE: Record<string, QualTone> = {
-  overdue: 'bad', no_start_date: 'warn', due_soon: 'warn', not_enrolled: 'warn', not_started: 'warn', on_track: 'ok', done: 'done', not_required: 'muted',
+  overdue: 'bad', no_start_date: 'warn', due_soon: 'warn', not_enrolled: 'warn', not_started: 'muted', on_track: 'ok', done: 'done', not_required: 'muted',
 };
-const ACTION_BANDS = new Set(['overdue', 'no_start_date', 'due_soon', 'not_enrolled', 'not_started']);
+// Level 3 'not_started' (In probation) is left out: nothing to do until probation ends.
+const ACTION_BANDS = new Set(['overdue', 'no_start_date', 'due_soon', 'not_enrolled']);
 
 function summariseQualification(
   people: { name: string; band: string; dueDate: string | null; extendedTo?: string | null }[],
