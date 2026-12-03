@@ -14,7 +14,12 @@
 export const DIPLOMA_YEARS = 2;
 /** Flag as "due soon" when this close to the deadline and not finished. */
 export const DUE_SOON_MONTHS = 6;
-/** Prompt to enrol if not enrolled this long after starting (an internal nudge, not a legal limit). */
+/**
+ * Probation length. During it, someone not yet enrolled shows "In probation"; after it they're
+ * flagged "Probation ended – not enrolled" (an internal nudge, not a legal limit).
+ * Counted from the company start date, not the children's-home date, so staff who moved
+ * from another site aren't treated as on probation again.
+ */
 export const ENROL_WITHIN_MONTHS = 3;
 
 export type DiplomaStatus = 'not_started' | 'enrolled' | 'in_progress' | 'completed' | 'equivalent' | 'not_required';
@@ -30,7 +35,7 @@ export const STATUS_LABELS: Record<DiplomaStatus, string> = {
 
 /**
  * Where someone stands, worst first. Someone marked "Not started" is never "On track":
- * they show "Not started" for their first ENROL_WITHIN_MONTHS, then "Not enrolled yet".
+ * they show "In probation" for their first ENROL_WITHIN_MONTHS, then "Probation ended – not enrolled".
  */
 export type DiplomaBand = 'overdue' | 'no_start_date' | 'due_soon' | 'not_enrolled' | 'not_started' | 'on_track' | 'done' | 'not_required';
 
@@ -38,8 +43,8 @@ export const BAND_LABELS: Record<DiplomaBand, string> = {
   overdue: 'Overdue',
   no_start_date: 'Start date needed',
   due_soon: 'Due within 6 months',
-  not_enrolled: 'Not enrolled yet',
-  not_started: 'Not started',
+  not_enrolled: 'Probation ended – not enrolled',
+  not_started: 'In probation',
   on_track: 'On track',
   done: 'Qualified',
   not_required: 'Not required',
@@ -49,7 +54,9 @@ export const BAND_ORDER: DiplomaBand[] = ['overdue', 'no_start_date', 'due_soon'
 
 export type DiplomaRecord = {
   status: DiplomaStatus;
-  startDate: string | null; // YYYY-MM-DD
+  startDate: string | null; // YYYY-MM-DD — when the 2-year clock starts (see clockStart)
+  /** Company start date, for the probation check. Defaults to startDate. */
+  companyStartDate?: string | null;
   completedOn?: string | null;
   /** A deferred deadline (Reg 32(6)), replacing start + 2 years. */
   extendedTo?: string | null;
@@ -86,9 +93,15 @@ export function diplomaBand(record: DiplomaRecord, today: string): DiplomaBand {
   if (today > due) return 'overdue';
   if (today >= addMonths(due, -DUE_SOON_MONTHS)) return 'due_soon';
   if (record.status === 'not_started') {
-    return today >= addMonths(record.startDate, ENROL_WITHIN_MONTHS) ? 'not_enrolled' : 'not_started';
+    const ends = probationEnds(record.companyStartDate || record.startDate);
+    return ends && today < ends ? 'not_started' : 'not_enrolled';
   }
   return 'on_track';
+}
+
+/** The day probation ends (company start date + ENROL_WITHIN_MONTHS). */
+export function probationEnds(companyStartDate: string | null | undefined): string | null {
+  return companyStartDate ? addMonths(companyStartDate, ENROL_WITHIN_MONTHS) : null;
 }
 
 /** Whole days from today to the deadline (negative = overdue). */

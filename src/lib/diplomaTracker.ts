@@ -137,7 +137,7 @@ export async function buildDiplomaHomes(service: ServiceClient, onlyLocationIds:
         achievedOn: r?.achieved_on?.slice(0, 10) || null,
         certificateName: r?.certificate_name || null,
         notes: r?.notes || null,
-        band: diplomaBand({ status, startDate: clock, extendedTo }, today),
+        band: diplomaBand({ status, startDate: clock, companyStartDate: startDate, extendedTo }, today),
         updatedAt: r?.updated_at || null,
       };
     }).sort((a, b) => a.name.localeCompare(b.name));

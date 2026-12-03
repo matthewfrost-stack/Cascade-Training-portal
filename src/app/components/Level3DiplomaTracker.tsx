@@ -12,6 +12,7 @@ import {
   diplomaSummary,
   diplomaDue,
   dueDate,
+  probationEnds,
   type DiplomaBand,
   type DiplomaStatus,
 } from '@/lib/diploma';
@@ -24,7 +25,7 @@ const BAND_STYLE: Record<DiplomaBand, string> = {
   overdue: 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30',
   no_start_date: 'bg-slate-500/15 text-slate-700 dark:text-slate-200 border-slate-500/30',
   due_soon: 'bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30',
-  not_enrolled: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300 border-yellow-500/30',
+  not_enrolled: 'bg-amber-400/30 text-amber-900 dark:text-amber-200 border-amber-500/60',
   not_started: 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-500/20',
   on_track: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
   done: 'bg-emerald-600/20 text-emerald-800 dark:text-emerald-200 border-emerald-600/40',
@@ -49,8 +50,13 @@ function timeLeft(due: string | null, today: string) {
   return `${span} left`;
 }
 
-function Pill({ band }: { band: DiplomaBand }) {
-  return <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-md border whitespace-nowrap ${BAND_STYLE[band]}`}>{BAND_ICON[band]} {BAND_LABELS[band]}</span>;
+function Pill({ band, startDate }: { band: DiplomaBand; startDate?: string | null }) {
+  const ends = band === 'not_started' ? probationEnds(startDate) : null;
+  return (
+    <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-md border whitespace-nowrap ${BAND_STYLE[band]}`}>
+      {BAND_ICON[band]} {BAND_LABELS[band]}{ends && <span className="font-semibold"> – ends {day(ends)}</span>}
+    </span>
+  );
 }
 
 function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
@@ -94,7 +100,7 @@ function EditPanel({ person, today, onSaved, onCancel }: { person: DiplomaPerson
   const extendedTo = canDefer && d.extend ? d.extendedTo || null : null;
   const normalDue = dueDate(clock);
   const due = diplomaDue(clock, extendedTo);
-  const preview = diplomaBand({ status: d.status, startDate: clock, extendedTo }, today);
+  const preview = diplomaBand({ status: d.status, startDate: clock, companyStartDate: d.startDate || null, extendedTo }, today);
 
   const save = async () => {
     if (d.status === 'completed' && !d.completedOn) { setError('Enter the date they completed it.'); return; }
@@ -232,7 +238,7 @@ function EditPanel({ person, today, onSaved, onCancel }: { person: DiplomaPerson
       </div>
       {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-slate-500 mr-auto">Will show as <Pill band={preview} /></span>
+        <span className="text-xs text-slate-500 mr-auto">Will show as <Pill band={preview} startDate={d.startDate || null} /></span>
         <UniformButton variant="secondary" size="sm" onClick={onCancel} disabled={saving}>Cancel</UniformButton>
         <UniformButton variant="primary" size="sm" onClick={() => void save()} disabled={saving || uploading}>{saving ? 'Saving…' : 'Save'}</UniformButton>
       </div>
@@ -332,7 +338,7 @@ export default function Level3DiplomaTracker() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               <Tile label="Qualified" value={summary.pctQualified === null ? '–' : `${summary.pctQualified}%`} sub={`${summary.qualified} of ${summary.required} who need it`} tone="text-emerald-600 dark:text-emerald-400" />
               <Tile label="Overdue" value={String(summary.counts.overdue)} sub="past the 2-year deadline" tone={summary.counts.overdue ? 'text-red-600 dark:text-red-400' : ''} />
-              <Tile label="Due within 6 months" value={String(summary.counts.due_soon)} sub={`${summary.counts.not_started} not started · ${summary.counts.not_enrolled} not enrolled yet`} tone={summary.counts.due_soon ? 'text-orange-600 dark:text-orange-400' : ''} />
+              <Tile label="Due within 6 months" value={String(summary.counts.due_soon)} sub={`${summary.counts.not_started} in probation · ${summary.counts.not_enrolled} probation ended, not enrolled`} tone={summary.counts.due_soon ? 'text-orange-600 dark:text-orange-400' : ''} />
               <Tile label="Start date needed" value={String(summary.counts.no_start_date)} sub="deadline can’t be worked out" tone={summary.counts.no_start_date ? 'text-amber-600' : ''} />
             </div>
 
@@ -390,7 +396,7 @@ export default function Level3DiplomaTracker() {
                           ) : (
                             <tr key={key} className="align-top">
                               <td className="p-3 font-bold">{p.name}{p.qualificationsOnEntry && <div className="text-[11px] font-normal text-slate-500" title="Qualifications on entry">On entry: {p.qualificationsOnEntry}</div>}</td>
-                              <td className="p-3"><Pill band={p.band} /></td>
+                              <td className="p-3"><Pill band={p.band} startDate={p.startDate} /></td>
                               <td className="p-3">{STATUS_LABELS[p.status]}{p.status === 'equivalent' && p.equivalent && <div className="text-[11px] text-slate-500">{p.equivalent}</div>}{p.status === 'completed' && p.completedOn && <div className="text-[11px] text-slate-500">{day(p.completedOn)}</div>}{p.status === 'equivalent' && p.achievedOn && <div className="text-[11px] text-slate-500">{day(p.achievedOn)}</div>}{p.certificateName && <button type="button" onClick={() => void openCertificate(p.profileId, 'L3_RESIDENTIAL_CHILDCARE')} className="block text-[11px] font-bold text-blue-600 dark:text-blue-300 hover:underline">📄 View certificate</button>}</td>
                               <td className="p-3 tabular-nums whitespace-nowrap">{day(p.startDate)}{p.homeStartDate && <div className="text-[11px] font-bold text-blue-600 dark:text-blue-300" title="Moved from another site – the 2 years run from this date">Moved in: {day(p.homeStartDate)}</div>}</td>
                               <td className="p-3 tabular-nums whitespace-nowrap">{p.band === 'done' || p.band === 'not_required' ? '–' : <>{day(p.dueDate)}<div className="text-[11px] text-slate-500">{timeLeft(p.dueDate, data.today)}</div>{p.extendedTo && <div className="text-[11px] text-slate-500" title={p.extensionReason || ''}>Deferred{p.extensionReason ? `: ${p.extensionReason}` : ''}</div>}</>}</td>
@@ -406,7 +412,7 @@ export default function Level3DiplomaTracker() {
               })}
             </div>
             <p className="text-xs text-slate-500 mt-4">
-              Deadline = start date + 2 years (or, for staff who moved from another site, the date they started at a children&rsquo;s home + 2 years). A deadline can be deferred, with a reason, for part-time staff or after a long break (reg 32(6)). &ldquo;Not enrolled yet&rdquo; is a prompt 3 months after that (not a legal limit). Staff are listed by the homes they&rsquo;re linked to on the Training Matrix.
+              Deadline = start date + 2 years (or, for staff who moved from another site, the date they started at a children&rsquo;s home + 2 years). A deadline can be deferred, with a reason, for part-time staff or after a long break (reg 32(6)). New starters show &ldquo;In probation&rdquo; for their first 3 months (from their company start date); if they&rsquo;re still not enrolled after that they&rsquo;re flagged &ldquo;Probation ended &ndash; not enrolled&rdquo; (a company prompt, not a legal limit). Staff are listed by the homes they&rsquo;re linked to on the Training Matrix.
             </p>
           </>
         )}
