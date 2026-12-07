@@ -328,7 +328,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
     return Boolean(active?.closest('[data-roster-list]') && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName));
   }
 
-  // Sign-ins from the kiosk / Sign In App land in the database while this
+  // Sign-ins from the Sign In App or the Attendance Board land in the database while this
   // pop-up is open, so re-check every 10 seconds while the Roster tab is
   // showing, and straight away when the browser tab comes back into view.
   const fetchRosterRef = useRef(fetchRoster);
@@ -822,13 +822,13 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
                   )}
                   {canEditRoster && (
                     <a
-                      href={`/apps/booking-calendar/kiosk?eventId=${encodeURIComponent(event.id)}`}
+                      href={`/apps/attendance-board?date=${encodeURIComponent(event.event_date)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-3 py-2 text-xs font-black text-white transition hover:bg-blue-700"
-                      title="Open the trainer register on a tablet"
+                      className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white transition hover:bg-emerald-700"
+                      title="Open the Attendance Board for this day"
                     >
-                      📋 Kiosk Register
+                      📋 Attendance Board
                     </a>
                   )}
                 <UniformButton

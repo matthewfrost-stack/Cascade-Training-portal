@@ -70,7 +70,7 @@ Four roles stored in `profiles.role_tier`: `staff`, `manager`, `scheduler`, `adm
 
 ### Sign In App integration
 
-`/api/integrations/sign-in-app/webhook` receives HMAC-signed webhooks when staff sign in at a physical device. It matches the visitor to a profile (by visitor ID, email, or name), then marks **all** their bookings for that day as attended. Attendance can also be recorded via the trainer kiosk register (`/api/attendance/kiosk`) or manually through the booking roster.
+`/api/integrations/sign-in-app/webhook` receives HMAC-signed webhooks when staff sign in at a physical device. It matches the visitor to a profile (by visitor ID, email, or name), then marks **all** their bookings for that day as attended. Attendance can also be recorded manually through the booking roster or the Attendance Board (`/apps/attendance-board`). The old trainer kiosk register was removed on 2026-12-07.
 
 ### Theme system
 

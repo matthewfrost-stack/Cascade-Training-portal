@@ -10,7 +10,7 @@ import { useCurrentUserProfile } from '@/lib/useCurrentUserProfile';
 
 /**
  * Attendance Board: every session on a day (today by default), who has signed
- * in and who hasn't. Refreshes itself every 10 seconds, so kiosk / Sign In App
+ * in and who hasn't. Refreshes itself every 10 seconds, so Sign In App
  * sign-ins appear without reloading. Admins and schedulers can mark people
  * present, add minutes late + a late reason, or pick an absence reason (the
  * same fields the booking roster saves). Full screen mode is display-only with
@@ -129,6 +129,12 @@ export default function AttendanceBoardPage() {
     } finally {
       if (!background) setLoading(false);
     }
+  }, []);
+
+  // ?date=YYYY-MM-DD (the roster's "Attendance Board" button) opens that day.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('date');
+    if (requested && /^\d{4}-\d{2}-\d{2}$/.test(requested)) setDate(requested);
   }, []);
 
   useEffect(() => {
