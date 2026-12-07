@@ -44,7 +44,49 @@ interface BoardEvent {
 const REFRESH_MS = 10_000;
 const toIso = (d: Date) => format(d, 'yyyy-MM-dd');
 const time = (v?: string | null) => (v ? String(v).slice(0, 5) : '');
-const byName = (a: Booking, b: Booking) => (a.profiles?.full_name || '').localeCompare(b.profiles?.full_name || '');
+// Same order as the booking roster: home, then name.
+const byHomeThenName = (a: Booking, b: Booking) =>
+  (a.profiles?.location || 'Unassigned').localeCompare(b.profiles?.location || 'Unassigned')
+  || (a.profiles?.full_name || '').localeCompare(b.profiles?.full_name || '');
+
+type Status = 'present' | 'late' | 'absent' | 'booked';
+/** Present / Late (present with minutes late) / Absent (reason given) / Booked (not signed in yet). */
+function statusOf(b: Booking): Status {
+  if (b.attended_at) return (b.minutes_late || 0) > 0 ? 'late' : 'present';
+  return b.absence_reason ? 'absent' : 'booked';
+}
+const STATUS_STYLE: Record<Status, { label: string; pill: string; text: string }> = {
+  present: { label: 'Present', pill: 'bg-emerald-500 text-white', text: 'text-emerald-500' },
+  late: { label: 'Late', pill: 'bg-amber-500 text-white', text: 'text-amber-500' },
+  absent: { label: 'Absent', pill: 'bg-red-600 text-white', text: 'text-red-500' },
+  booked: { label: 'Booked', pill: 'bg-slate-300 text-slate-800 dark:bg-slate-600 dark:text-white', text: 'text-slate-400' },
+};
+function countStatuses(bookings: Booking[]) {
+  const c = { booked: bookings.length, present: 0, late: 0, absent: 0, waiting: 0 };
+  for (const b of bookings) {
+    const st = statusOf(b);
+    if (st === 'booked') c.waiting += 1; else c[st] += 1;
+  }
+  return c;
+}
+
+function StatusCounts({ bookings, fullScreen }: { bookings: Booking[]; fullScreen: boolean }) {
+  const c = countStatuses(bookings);
+  const items: Array<[string, number, string]> = [
+    ['Booked', c.booked, fullScreen ? 'text-white' : 'text-slate-900 dark:text-white'],
+    ['Present', c.present, 'text-emerald-500'],
+    ['Late', c.late, 'text-amber-500'],
+    ['Absent', c.absent, 'text-red-500'],
+    ['Not signed in', c.waiting, 'text-slate-400'],
+  ];
+  return (
+    <div className={`flex flex-wrap gap-x-4 gap-y-1 font-black ${fullScreen ? 'text-xl' : 'text-xs'}`}>
+      {items.map(([label, n, cls]) => (
+        <span key={label} className={cls}>{label} {n}</span>
+      ))}
+    </div>
+  );
+}
 
 export default function AttendanceBoardPage() {
   const { profile, loading: profileLoading } = useCurrentUserProfile();
@@ -166,11 +208,7 @@ export default function AttendanceBoardPage() {
       || (a.courses?.name || '').localeCompare(b.courses?.name || '')),
     [events],
   );
-  const totals = useMemo(() => {
-    const all = events.flatMap((e) => e.bookings || []);
-    const here = all.filter((b) => b.attended_at).length;
-    return { sessions: events.length, booked: all.length, here, notHere: all.length - here };
-  }, [events]);
+  const allBookings = useMemo(() => events.flatMap((e) => e.bookings || []), [events]);
 
   const isToday = date === toIso(new Date());
   const editable = canMark && !fullScreen;
@@ -213,12 +251,10 @@ export default function AttendanceBoardPage() {
               {isToday ? "Today's training" : 'Training'} · {dayLabel}
             </h2>
             <p className={`mt-1 font-bold ${fullScreen ? 'text-xl text-slate-300' : 'text-sm text-slate-500 dark:text-slate-400'}`}>
-              {totals.sessions} session{totals.sessions === 1 ? '' : 's'} ·{' '}
-              <span className="text-emerald-500">{totals.here} here</span> ·{' '}
-              <span className={totals.notHere ? 'text-amber-500' : ''}>{totals.notHere} not here yet</span> ·{' '}
-              {totals.booked} booked
+              {events.length} session{events.length === 1 ? '' : 's'}
               {updatedAt && <span className="ml-2 opacity-60">· updated {format(updatedAt, 'HH:mm:ss')}</span>}
             </p>
+            <div className="mt-2"><StatusCounts bookings={allBookings} fullScreen={fullScreen} /></div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!fullScreen && (
@@ -258,10 +294,9 @@ export default function AttendanceBoardPage() {
         ) : (
           <div className={`grid gap-6 ${fullScreen ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1 lg:grid-cols-2'}`}>
             {sorted.map((event) => {
-              const bookings = event.bookings || [];
-              const here = bookings.filter((b) => b.attended_at).sort(byName);
-              const notHere = bookings.filter((b) => !b.attended_at).sort(byName);
-              const pct = bookings.length ? Math.round((here.length / bookings.length) * 100) : 0;
+              const bookings = [...(event.bookings || [])].sort(byHomeThenName);
+              const signedIn = bookings.filter((b) => b.attended_at).length;
+              const pct = bookings.length ? Math.round((signedIn / bookings.length) * 100) : 0;
               const range = [time(event.start_time), time(event.end_time)].filter(Boolean).join(' – ');
               return (
                 <section
@@ -276,9 +311,9 @@ export default function AttendanceBoardPage() {
                       </p>
                     </div>
                     <div className={`shrink-0 text-right font-black ${fullScreen ? 'text-4xl' : 'text-2xl text-slate-900 dark:text-white'}`}>
-                      <span className="text-emerald-500">{here.length}</span>
+                      <span className="text-emerald-500">{signedIn}</span>
                       <span className="opacity-40">/{bookings.length}</span>
-                      <p className={`font-bold opacity-60 ${fullScreen ? 'text-base' : 'text-[10px] uppercase'}`}>here</p>
+                      <p className={`font-bold opacity-60 ${fullScreen ? 'text-base' : 'text-[10px] uppercase'}`}>signed in</p>
                     </div>
                   </div>
 
@@ -286,33 +321,25 @@ export default function AttendanceBoardPage() {
                     <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
                   </div>
 
+                  <div className="mt-3"><StatusCounts bookings={bookings} fullScreen={fullScreen} /></div>
+
                   {bookings.length === 0 ? (
                     <p className="mt-4 text-sm font-bold text-slate-500">Nobody booked.</p>
                   ) : (
-                    <div className={`mt-4 grid gap-4 ${editable ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
-                      <PersonList
-                        title="Not here yet"
-                        tone="amber"
-                        people={notHere}
-                        fullScreen={fullScreen}
-                        editable={editable}
-                        absenceReasons={ABSENCE_REASONS}
-                        lateReasons={LATE_REASONS}
-                        onToggle={togglePresent}
-                        onUpdate={updateBooking}
-                      />
-                      <PersonList
-                        title="Here"
-                        tone="emerald"
-                        people={here}
-                        fullScreen={fullScreen}
-                        editable={editable}
-                        absenceReasons={ABSENCE_REASONS}
-                        lateReasons={LATE_REASONS}
-                        onToggle={togglePresent}
-                        onUpdate={updateBooking}
-                      />
-                    </div>
+                    <ul className="mt-4 space-y-2">
+                      {bookings.map((b) => (
+                        <PersonRow
+                          key={b.id}
+                          booking={b}
+                          fullScreen={fullScreen}
+                          editable={editable}
+                          absenceReasons={ABSENCE_REASONS}
+                          lateReasons={LATE_REASONS}
+                          onToggle={togglePresent}
+                          onUpdate={updateBooking}
+                        />
+                      ))}
+                    </ul>
                   )}
                 </section>
               );
@@ -321,47 +348,6 @@ export default function AttendanceBoardPage() {
         )}
       </div>
     </main>
-  );
-}
-
-function PersonList({
-  title, tone, people, fullScreen, editable, absenceReasons, lateReasons, onToggle, onUpdate,
-}: {
-  title: string;
-  tone: 'emerald' | 'amber';
-  people: Booking[];
-  fullScreen: boolean;
-  editable: boolean;
-  absenceReasons: string[];
-  lateReasons: string[];
-  onToggle: (b: Booking) => void;
-  onUpdate: (id: string, updates: Partial<Booking>) => void;
-}) {
-  const heading = tone === 'emerald' ? 'text-emerald-500' : 'text-amber-500';
-  return (
-    <div>
-      <p className={`mb-2 font-black uppercase ${heading} ${fullScreen ? 'text-lg' : 'text-[10px] tracking-wide'}`}>
-        {title} ({people.length})
-      </p>
-      {people.length === 0 ? (
-        <p className={`font-bold opacity-50 ${fullScreen ? 'text-lg' : 'text-xs text-slate-500'}`}>—</p>
-      ) : (
-        <ul className="space-y-2">
-          {people.map((b) => (
-            <PersonRow
-              key={b.id}
-              booking={b}
-              fullScreen={fullScreen}
-              editable={editable}
-              absenceReasons={absenceReasons}
-              lateReasons={lateReasons}
-              onToggle={onToggle}
-              onUpdate={onUpdate}
-            />
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }
 
@@ -390,22 +376,31 @@ function PersonRow({
     if ((minutes || null) !== (b.minutes_late || null)) onUpdate(b.id, { minutes_late: minutes });
   };
 
-  const late = present && (b.minutes_late || 0) > 0;
+  const status = statusOf(b);
+  const style = STATUS_STYLE[status];
   const signedIn = present && b.attended_at ? format(new Date(b.attended_at), 'HH:mm') : null;
-  const note = present
-    ? [signedIn && `in ${signedIn}`, late && `${b.minutes_late}m late${b.late_reason ? ` (${b.late_reason})` : ''}`].filter(Boolean).join(' · ')
-    : b.absence_reason || '';
+  const note = status === 'late'
+    ? [`${b.minutes_late}m late`, b.late_reason, signedIn && `in ${signedIn}`].filter(Boolean).join(' · ')
+    : status === 'present' ? (signedIn ? `in ${signedIn}` : '')
+    : status === 'absent' ? (b.absence_reason || '')
+    : 'Not signed in';
+  const pill = (
+    <span className={`inline-block shrink-0 rounded-full px-3 py-1 font-black uppercase ${style.pill} ${fullScreen ? 'text-sm' : 'text-[10px]'}`}>
+      {style.label}
+    </span>
+  );
 
   if (!editable) {
     return (
-      <li className={`flex items-baseline justify-between gap-3 rounded-xl px-3 py-2 ${fullScreen ? 'bg-slate-800/60' : 'bg-slate-50 dark:bg-slate-800/50'}`}>
+      <li className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2 ${fullScreen ? 'bg-slate-800/60' : 'bg-slate-50 dark:bg-slate-800/50'}`}>
         <span className={`font-black ${fullScreen ? 'text-2xl' : 'text-sm text-slate-900 dark:text-white'}`}>
           {b.profiles?.full_name || 'Unknown'}
           <span className={`ml-2 font-bold opacity-50 ${fullScreen ? 'text-base' : 'text-[10px] uppercase'}`}>{b.profiles?.location}</span>
         </span>
-        {note && (
-          <span className={`shrink-0 font-bold ${late ? 'text-amber-500' : present ? 'text-emerald-500' : 'text-red-500'} ${fullScreen ? 'text-base' : 'text-[11px]'}`}>{note}</span>
-        )}
+        <span className="flex shrink-0 items-center gap-3">
+          {note && <span className={`font-bold ${style.text} ${fullScreen ? 'text-base' : 'text-[11px]'}`}>{note}</span>}
+          {pill}
+        </span>
       </li>
     );
   }
@@ -413,11 +408,14 @@ function PersonRow({
   return (
     <li className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className={`text-sm font-black ${present ? 'text-emerald-500' : 'text-slate-900 dark:text-white'}`}>{b.profiles?.full_name || 'Unknown'}</p>
-          <p className="text-[10px] font-bold uppercase text-slate-500">
-            {b.profiles?.location}{signedIn ? ` · signed in ${signedIn}` : ''}
-          </p>
+        <div className="flex items-center gap-3">
+          {pill}
+          <div>
+            <p className="text-sm font-black text-slate-900 dark:text-white">{b.profiles?.full_name || 'Unknown'}</p>
+            <p className="text-[10px] font-bold uppercase text-slate-500">
+              {b.profiles?.location}{note ? <span className={`ml-1 normal-case ${style.text}`}>· {note}</span> : null}
+            </p>
+          </div>
         </div>
         <button
           onClick={() => onToggle(b)}
