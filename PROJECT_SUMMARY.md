@@ -358,6 +358,10 @@ Always-on workspace constraints that apply to every agent invocation.
 
 ## 11. Current Development Status
 
+### Roster live refresh + Attendance Board (2026-12-07)
+- **Booking roster refreshes itself:** while the Roster tab of `BookingModal` is open it re-reads `/api/booking-calendar` every 10 s and when the browser tab regains focus, so kiosk / Sign In App sign-ins appear without closing the pop-up. It skips a refresh while a save is in flight or the cursor is in a roster box (`data-roster-list`), and a failed background refresh never clears the list.
+- **Attendance Board** `/apps/attendance-board` (NEW, `ATTENDANCE_BOARD.canView`: admin, scheduler, manager; dashboard tile + side-strip "Today"): every session on a day (today by default; ◀ ▶ / date picker), Not here yet vs Here per session with counts and a progress bar, sign-in time, minutes late + reason, absence reason. Auto-refreshes every 10 s (same skip rules). Admins/schedulers (`ATTENDANCE.canMark`) can mark present, minutes late, late reason and absence reason, saving the same `bookings` fields as the roster. **Full screen** = display-only big text for a TV (falls back to a page-filling view where the Fullscreen API is blocked). Data is role-scoped by the existing calendar route; no SQL.
+
 ### Archive: search + restore unlocks the login (2026-11-19)
 - `/admin/archive` has a **search box** (name, type, home, email). While searching, every matching day group is open and a "N of M match" count shows.
 - **Restoring a deleted person now unlocks their login** (`unlockLogin` in `src/app/api/archive/route.ts`): deleting staff swaps the login email for `deleted-…@system.local`, sets a random password and bans sign-in; restore puts the saved email back and lifts the ban. The password stays random, so use Reset Password afterwards; the page shows a message saying so. Logins are shared by live and dev.
@@ -582,4 +586,4 @@ Edit `src/lib/permissions.ts` — all permission gates read from here.
 
 ---
 
-*Last updated: 2026-12-03*
+*Last updated: 2026-12-07*

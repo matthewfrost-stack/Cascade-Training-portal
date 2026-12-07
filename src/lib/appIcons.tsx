@@ -9,6 +9,7 @@ import {
   Clock,
   ChartColumn,
   ClipboardCheck,
+  ClipboardList,
   GraduationCap,
   Grid3x3,
   House,
@@ -30,7 +31,7 @@ import {
  * Reports and Admin pages always match. White line icon on a coloured badge.
  */
 export type AppIconName =
-  | 'home' | 'matrix' | 'reports' | 'calendar' | 'qualifications' | 'expiry' | 'admin'
+  | 'home' | 'matrix' | 'reports' | 'calendar' | 'attendanceBoard' | 'qualifications' | 'expiry' | 'admin'
   | 'compliance' | 'hub' | 'feedback'
   | 'staff' | 'archive' | 'duplicates' | 'venues' | 'courses' | 'checklist' | 'attendanceReasons' | 'emails' | 'sync'
   | 'enquiries' | 'careCertificate' | 'level3' | 'level5';
@@ -40,6 +41,7 @@ const ICONS: Record<AppIconName, { icon: LucideIcon; bg: string }> = {
   matrix: { icon: Grid3x3, bg: 'bg-purple-600' },
   reports: { icon: ChartColumn, bg: 'bg-emerald-600' },
   calendar: { icon: CalendarDays, bg: 'bg-blue-600' },
+  attendanceBoard: { icon: ClipboardList, bg: 'bg-emerald-500' },
   qualifications: { icon: GraduationCap, bg: 'bg-amber-500' },
   expiry: { icon: CalendarClock, bg: 'bg-rose-600' },
   admin: { icon: Settings, bg: 'bg-slate-700' },
