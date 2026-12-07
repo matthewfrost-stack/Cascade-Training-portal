@@ -5,7 +5,7 @@ import { addDays, format } from 'date-fns';
 import MainHeader from '@/app/components/MainHeader';
 import { supabase } from '@/lib/supabase';
 import { hasPermission } from '@/lib/permissions';
-import { reasonOptions, useAttendanceReasons } from '@/lib/attendanceReasons';
+import { isAutoLateLabel, reasonOptions, useAttendanceReasons } from '@/lib/attendanceReasons';
 import { useCurrentUserProfile } from '@/lib/useCurrentUserProfile';
 
 /**
@@ -28,6 +28,7 @@ interface Booking {
   late_reason?: string | null;
   absence_reason?: string | null;
   attendance_source?: string | null;
+  attendance_marked_at?: string | null;
   profiles?: { full_name?: string | null; location?: string | null } | null;
 }
 
@@ -55,6 +56,38 @@ function statusOf(b: Booking): Status {
   if (b.attended_at) return (b.minutes_late || 0) > 0 ? 'late' : 'present';
   return b.absence_reason ? 'absent' : 'booked';
 }
+/**
+ * How the person was marked present. The Sign In App (and the old kiosk) save
+ * attended_at and attendance_marked_at as the same moment; marking present by
+ * hand (roster or board) only changes attended_at, so if they differ, or there
+ * is no automatic source, it was done by hand.
+ */
+function howMarked(b: Booking): 'sign_in_app' | 'kiosk' | 'by_hand' {
+  const source = b.attendance_source;
+  const sameMoment = Boolean(b.attended_at && b.attendance_marked_at)
+    && new Date(b.attended_at as string).getTime() === new Date(b.attendance_marked_at as string).getTime();
+  if (source === 'sign_in_app' && sameMoment) return 'sign_in_app';
+  if (source === 'kiosk' && sameMoment) return 'kiosk';
+  return 'by_hand';
+}
+
+/** The line under a name, e.g. "Signed in 09:45 via Sign In App · 15m late · reason not given yet". */
+function attendanceNote(b: Booking): string {
+  if (!b.attended_at) return b.absence_reason || 'Not signed in yet';
+  const at = format(new Date(b.attended_at), 'HH:mm');
+  const how = howMarked(b);
+  const parts = [
+    how === 'sign_in_app' ? `Signed in ${at} via Sign In App`
+      : how === 'kiosk' ? `Marked present ${at} on the kiosk`
+      : `Marked present ${at} by hand`,
+  ];
+  if ((b.minutes_late || 0) > 0) {
+    parts.push(`${b.minutes_late}m late`);
+    parts.push(b.late_reason && !isAutoLateLabel(b.late_reason) ? b.late_reason : 'reason not given yet');
+  }
+  return parts.join(' · ');
+}
+
 const STATUS_STYLE: Record<Status, { label: string; pill: string; text: string }> = {
   present: { label: 'Present', pill: 'bg-emerald-500 text-white', text: 'text-emerald-500' },
   late: { label: 'Late', pill: 'bg-amber-500 text-white', text: 'text-amber-500' },
@@ -384,12 +417,9 @@ function PersonRow({
 
   const status = statusOf(b);
   const style = STATUS_STYLE[status];
-  const signedIn = present && b.attended_at ? format(new Date(b.attended_at), 'HH:mm') : null;
-  const note = status === 'late'
-    ? [`${b.minutes_late}m late`, b.late_reason, signedIn && `in ${signedIn}`].filter(Boolean).join(' · ')
-    : status === 'present' ? (signedIn ? `in ${signedIn}` : '')
-    : status === 'absent' ? (b.absence_reason || '')
-    : 'Not signed in';
+  const note = attendanceNote(b);
+  // The automatic "Sign In App" label isn't a real reason: show the dropdown as blank so a reason can be picked.
+  const lateReasonValue = isAutoLateLabel(b.late_reason) ? '' : (b.late_reason || '');
   const pill = (
     <span className={`inline-block shrink-0 rounded-full px-3 py-1 font-black uppercase ${style.pill} ${fullScreen ? 'text-sm' : 'text-[10px]'}`}>
       {style.label}
@@ -444,12 +474,12 @@ function PersonRow({
             className="w-full rounded-lg border bg-white p-2 text-xs font-bold text-slate-900 outline-none dark:border-slate-600 dark:bg-slate-700 dark:text-white"
           />
           <select
-            value={b.late_reason || ''}
+            value={lateReasonValue}
             onChange={(e) => onUpdate(b.id, { late_reason: e.target.value || null })}
             className="w-full rounded-lg border bg-white p-2 text-xs font-bold text-slate-900 outline-none dark:border-slate-600 dark:bg-slate-700 dark:text-white"
           >
             <option value="">Late reason…</option>
-            {reasonOptions(lateReasons, b.late_reason).map((r) => <option key={r} value={r}>{r}</option>)}
+            {reasonOptions(lateReasons, lateReasonValue).map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         </div>
       ) : (
