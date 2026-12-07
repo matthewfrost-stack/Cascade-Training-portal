@@ -146,6 +146,17 @@ export default function LandingPage() {
             onClick={() => router.push('/apps/booking-calendar')}
           />
 
+          {hasPermission(userRole, 'ATTENDANCE_BOARD', 'canView') && (
+            <TileButton
+              title="Attendance Board"
+              description="Every training session today: who is here and who isn't, updating live. Full screen for a TV."
+              icon={<AppIcon name="attendanceBoard" size="lg" />}
+              accent="emerald"
+              actionText="Open Board"
+              onClick={() => router.push('/apps/attendance-board')}
+            />
+          )}
+
           {hasPermission(userRole, 'QUALIFICATIONS', 'canView') && (
             <TileButton
               title="Qualifications Tracker"

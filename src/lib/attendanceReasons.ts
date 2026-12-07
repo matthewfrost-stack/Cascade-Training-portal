@@ -58,3 +58,14 @@ export function reasonOptions(active: string[], current: string | null | undefin
   const value = (current || '').trim();
   return value && !active.includes(value) ? [...active, value] : active;
 }
+
+/**
+ * Late "reasons" written automatically by the Sign In App ("Sign In App") and
+ * the old kiosk register ("Kiosk register"). They mean "no reason given yet":
+ * the Intelligence Hub groups them as "Not specified" and the Attendance Board
+ * shows "reason not given yet".
+ */
+const AUTO_LATE_LABELS = new Set(['sign in app', 'kiosk register']);
+export function isAutoLateLabel(value: string | null | undefined): boolean {
+  return AUTO_LATE_LABELS.has((value || '').trim().toLowerCase());
+}

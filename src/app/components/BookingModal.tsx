@@ -66,6 +66,8 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
   const isStaff = userRole === 'staff';
   const [userLocation, setUserLocation] = useState<string | null>(null);
   const [expandedLocations, setExpandedLocations] = useState<Set<string>>(new Set());
+  // Counts attendance saves still in flight so the auto-refresh waits for them.
+  const pendingSavesRef = useRef(0);
   const courseDefaultCapacity = Number(event?.courses?.max_attendees) || 10;
   const initialCapacityOverride = event?.course_event_overrides?.[0]?.max_attendees;
   const [rosterSettings, setRosterSettings] = useState({
@@ -293,7 +295,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
     });
   }
 
-  async function fetchRoster() {
+  async function fetchRoster(options: { background?: boolean } = {}) {
     // Use the role-scoped server response so managers can see the full roster,
     // including attendees from other locations, without broadening browser RLS
     // access to unrelated bookings.
@@ -306,12 +308,45 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
       const eventData = Array.isArray(payload?.events)
         ? payload.events.find((calendarEvent: RosterRow) => calendarEvent.id === event.id)
         : null;
+      if (options.background) {
+        // A background refresh must never wipe the list on a failed request,
+        // nor land on top of a save or a value the user is part-way through.
+        if (!response.ok || !Array.isArray(payload?.events)) return;
+        if (pendingSavesRef.current > 0 || isEditingRoster()) return;
+      }
       setRoster(Array.isArray(eventData?.bookings) ? eventData.bookings : []);
     } catch (error) {
       console.error('Error fetching booking roster:', error);
-      setRoster([]);
+      if (!options.background) setRoster([]);
     }
   }
+
+  // True while the cursor is in a roster box (minutes late, a reason).
+  function isEditingRoster() {
+    if (typeof document === 'undefined') return false;
+    const active = document.activeElement;
+    return Boolean(active?.closest('[data-roster-list]') && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName));
+  }
+
+  // Sign-ins from the Sign In App or the Attendance Board land in the database while this
+  // pop-up is open, so re-check every 10 seconds while the Roster tab is
+  // showing, and straight away when the browser tab comes back into view.
+  const fetchRosterRef = useRef(fetchRoster);
+  fetchRosterRef.current = fetchRoster;
+  useEffect(() => {
+    if (activeTab !== 'roster' || isStaff || !userRole) return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void fetchRosterRef.current({ background: true });
+    };
+    const timer = window.setInterval(refresh, 10_000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [activeTab, isStaff, userRole, event.id]);
 
   const handleExportRoster = () => {
     if (!event || roster.length === 0) return;
@@ -400,7 +435,15 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
       row.id === id ? { ...row, ...updates } : row
     )));
 
-    const { error } = await supabase.from('bookings').update(updates).eq('id', id);
+    pendingSavesRef.current += 1;
+    let error: unknown = null;
+    try {
+      ({ error } = await supabase.from('bookings').update(updates).eq('id', id));
+    } catch (err) {
+      error = err;
+    } finally {
+      pendingSavesRef.current -= 1;
+    }
     if (error) {
       console.error('Error updating booking attendance:', error);
       setRoster((currentRoster) => currentRoster.map((row) => (
@@ -779,13 +822,13 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
                   )}
                   {canEditRoster && (
                     <a
-                      href={`/apps/booking-calendar/kiosk?eventId=${encodeURIComponent(event.id)}`}
+                      href={`/apps/attendance-board?date=${encodeURIComponent(event.event_date)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-3 py-2 text-xs font-black text-white transition hover:bg-blue-700"
-                      title="Open the trainer register on a tablet"
+                      className="inline-flex items-center justify-center rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white transition hover:bg-emerald-700"
+                      title="Open the Attendance Board for this day"
                     >
-                      📋 Kiosk Register
+                      📋 Attendance Board
                     </a>
                   )}
                 <UniformButton
@@ -801,6 +844,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
                 </UniformButton>
                 </div>
               </div>
+              <div data-roster-list>
               {[...roster]
                 .sort((a, b) => {
                   // Sort by location first, then by name
@@ -885,6 +929,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
                   ) : null}
                 </div>
               ))}
+              </div>
               <div className="flex gap-3 mt-6">
                 <button onClick={onClose} className="w-full py-4 bg-slate-200 dark:bg-slate-700 text-black dark:text-white font-black text-[10px] uppercase rounded-2xl">Close</button>
               </div>

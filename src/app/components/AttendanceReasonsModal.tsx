@@ -212,7 +212,7 @@ export default function AttendanceReasonsModal({ onClose }: { onClose: () => voi
             )}
 
             <p style={{ color: muted }} className="text-[11px] mt-6">
-              &ldquo;Not specified&rdquo; is always available and isn&rsquo;t on this list. Sign In App and the kiosk record lateness as &ldquo;Not specified&rdquo; until someone picks a reason.
+              &ldquo;Not specified&rdquo; is always available and isn&rsquo;t on this list. Sign In App records lateness as &ldquo;Not specified&rdquo; until someone picks a reason.
             </p>
           </>
         )}

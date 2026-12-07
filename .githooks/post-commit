@@ -1,4 +1,15 @@
 #!/usr/bin/env python3
+"""
+Logs each commit to the monday.com "CCLN Commit Log" board.
+
+- Item name   = the commit's first line (the "feat:/fix:/update:/refactor:" prefix sets Type).
+- Description = the rest of the commit message, without "Co-Authored-By" lines.
+- Merges into main (a release to the live site) are logged by post-merge, which calls this
+  script: Type "Went live" and the description lists every change that went live.
+- Each commit is only ever sent once (hashes kept in .git/monday-logged).
+- MONDAY_DRY_RUN=1 prints what would be sent instead of sending it.
+"""
+import os
 import sys
 import subprocess
 import json
@@ -6,78 +17,116 @@ import urllib.request
 
 # ==================== 🛠️ MATCH YOUR MONDAY COLUMN IDS HERE ====================
 COLUMN_IDS = {
-    "engineer": "person",       
-    "date": "date4",            
-    "description": "text_mm479zh2", 
-    "type": "status",           
-    "commit_link": "link_mm47favx"   
+    "engineer": "person",
+    "date": "date4",
+    "description": "text_mm479zh2",
+    "type": "status",
+    "commit_link": "link_mm47favx"
 }
 # ==============================================================================
 
-# 1. Fetch credentials from local Git config
-try:
-    token = subprocess.check_output(['git', 'config', 'monday.token'], stderr=subprocess.DEVNULL).decode('utf-8').strip()
-    board_id = subprocess.check_output(['git', 'config', 'monday.boardid'], stderr=subprocess.DEVNULL).decode('utf-8').strip()
-    user_id = subprocess.check_output(['git', 'config', 'monday.userid'], stderr=subprocess.DEVNULL).decode('utf-8').strip()
-except subprocess.CalledProcessError:
-    token, board_id, user_id = "", "", ""
+PREFIXES = {"feat": "Feature", "fix": "Fix", "update": "Update", "refactor": "Refactor"}
+RELEASE_LABEL = "Went live"
+DRY_RUN = os.environ.get("MONDAY_DRY_RUN") == "1"
 
+
+def git(*args):
+    return subprocess.check_output(['git', *args], stderr=subprocess.DEVNULL).decode('utf-8').strip()
+
+
+def config(key):
+    try:
+        return git('config', key)
+    except subprocess.CalledProcessError:
+        return ""
+
+
+def clean(text):
+    # monday drops anything that looks like an HTML tag (e.g. "<date>"), so swap the brackets.
+    return text.replace("<", "‹").replace(">", "›")
+
+
+def strip_trailers(body):
+    lines = [l for l in body.splitlines() if not l.lower().startswith("co-authored-by:")]
+    return "\n".join(lines).strip()
+
+
+token, board_id, user_id = config('monday.token'), config('monday.boardid'), config('monday.userid')
 if not token or not board_id:
     print("⚠️ Monday.com integration skipped: Missing local git config settings.")
     sys.exit(0)
 
-# 2. Extract commit details
-subject = subprocess.check_output(['git', 'log', '-1', '--pretty=%s']).decode('utf-8').strip()
-body = subprocess.check_output(['git', 'log', '-1', '--pretty=%b']).decode('utf-8').strip()
-commit_hash = subprocess.check_output(['git', 'log', '-1', '--pretty=%h']).decode('utf-8').strip()
+commit_hash = git('log', '-1', '--pretty=%h')
+full_hash = git('rev-parse', 'HEAD')
 
-commit_date = subprocess.check_output(['git', 'log', '-1', "--pretty=%ad", "--date=format:%Y-%m-%d"]).decode('utf-8').strip()
-commit_time = subprocess.check_output(['git', 'log', '-1', "--pretty=%ad", "--date=format:%H:%M:%S"]).decode('utf-8').strip()
+# Never send the same commit twice (e.g. a "git pull" landing on an already-logged merge).
+git_dir = git('rev-parse', '--git-dir')
+logged_file = os.path.join(git_dir, 'monday-logged')
+try:
+    with open(logged_file) as f:
+        if full_hash in f.read().split():
+            sys.exit(0)
+except FileNotFoundError:
+    pass
 
-# 3. Automatically build the repository web link
+subject = git('log', '-1', '--pretty=%s')
+body = strip_trailers(git('log', '-1', '--pretty=%b'))
+commit_date = git('log', '-1', "--pretty=%ad", "--date=format:%Y-%m-%d")
+commit_time = git('log', '-1', "--pretty=%ad", "--date=format:%H:%M:%S")
+parents = git('log', '-1', '--pretty=%P').split()
+is_merge = len(parents) > 1
+
+# Repository web link
 commit_url = "https://github.com"
 try:
-    remote_url = subprocess.check_output(['git', 'config', '--get', 'remote.origin.url'], stderr=subprocess.DEVNULL).decode('utf-8').strip()
+    remote_url = git('config', '--get', 'remote.origin.url')
     if remote_url.startswith("git@"):
         remote_url = remote_url.replace(":", "/").replace("git@", "https://")
     if remote_url.endswith(".git"):
         remote_url = remote_url[:-4]
-    
     commit_url = f"{remote_url}/commit/{commit_hash}"
-except:
+except Exception:
     pass
 
-# 4. Determine the Type label
+# Type label
 type_label = ""
-if subject.startswith("feat:"): type_label = "Feature"
-elif subject.startswith("fix:"): type_label = "Fix"
-elif subject.startswith("update:"): type_label = "Update"
-elif subject.startswith("refactor:"): type_label = "Refactor"
+prefix, sep, rest = subject.partition(":")
+if sep and prefix.strip().lower() in PREFIXES:
+    type_label = PREFIXES[prefix.strip().lower()]
 
-# 5. Map data to the verified Monday columns
+if is_merge:
+    branch = ""
+    try:
+        branch = git('rev-parse', '--abbrev-ref', 'HEAD')
+    except subprocess.CalledProcessError:
+        pass
+    if branch == "main":
+        type_label = RELEASE_LABEL
+        # Every change that came in with this merge, oldest first.
+        changes = git('log', '--no-merges', '--reverse', '--pretty=- %s (%h)', f'{parents[0]}..{parents[1]}')
+        body = "\n\n".join(p for p in [body, "Now live on the website:\n" + (changes or "- (no new changes)")] if p)
+
 column_values = {
-    COLUMN_IDS["description"]: body if body else "",  # 😎 Fixed: Sending a clean, plain text string
+    COLUMN_IDS["description"]: clean(body),
     COLUMN_IDS["date"]: {"date": commit_date, "time": commit_time},
     COLUMN_IDS["commit_link"]: {"url": commit_url, "text": commit_hash}
 }
-
-# Format assignment for Monday's Person column
 if user_id.isdigit():
     column_values[COLUMN_IDS["engineer"]] = {"personsAndTeams": [{"id": int(user_id), "kind": "person"}]}
-
 if type_label:
     column_values[COLUMN_IDS["type"]] = {"label": type_label}
 
-# 6. Build and send GraphQL payload
-query = "mutation CreateGitItem($boardId: ID!, $itemName: String!, $columnValues: JSON!) { create_item (board_id: $boardId, item_name: $itemName, column_values: $columnValues) { id } }"
+query = ("mutation CreateGitItem($boardId: ID!, $itemName: String!, $columnValues: JSON!) "
+         "{ create_item (board_id: $boardId, item_name: $itemName, column_values: $columnValues, create_labels_if_missing: true) { id } }")
 payload = {
     "query": query,
-    "variables": {
-        "boardId": board_id,
-        "itemName": subject,
-        "columnValues": json.dumps(column_values)
-    }
+    "variables": {"boardId": board_id, "itemName": clean(subject), "columnValues": json.dumps(column_values)}
 }
+
+if DRY_RUN:
+    print(f"🧪 Monday dry run – would create: {clean(subject)}")
+    print(json.dumps(column_values, indent=2, ensure_ascii=False))
+    sys.exit(0)
 
 req = urllib.request.Request(
     "https://api.monday.com/v2",
@@ -90,5 +139,8 @@ try:
     with urllib.request.urlopen(req) as response:
         output = response.read().decode('utf-8')
         print(f"👉 Monday API Response: {output}")
+        if '"create_item"' in output and '"errors"' not in output:
+            with open(logged_file, 'a') as f:
+                f.write(full_hash + "\n")
 except Exception as e:
     print(f"❌ Failed to connect to Monday: {e}")

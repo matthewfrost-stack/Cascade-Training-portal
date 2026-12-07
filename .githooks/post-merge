@@ -1,0 +1,6 @@
+#!/bin/sh
+# git merge doesn't run post-commit, so releases (merging dev into main) were never logged.
+# Hand merge commits to the post-commit logger; it skips anything already sent.
+if [ "$(git rev-list --parents -n 1 HEAD | wc -w)" -gt 2 ]; then
+  exec "$(dirname "$0")/post-commit"
+fi

@@ -80,6 +80,8 @@ export default function SlideOutNav() {
   const isHome = pathname === "/" || pathname === "/dashboard";
   const isMatrix = pathname === "/training-matrix" || pathname.startsWith("/training-matrix/");
   const isCalendar = pathname.startsWith("/apps/booking-calendar");
+  const isBoard = pathname.startsWith("/apps/attendance-board");
+  const canUseBoard = !loading && hasPermission(userRole, "ATTENDANCE_BOARD", "canView");
   const isExpiry = pathname.startsWith("/apps/expiry-checker");
   const isQualifications = pathname.startsWith("/apps/nvq-diploma");
   const isAdmin = pathname.startsWith("/admin") || pathname === "/automation-control";
@@ -96,6 +98,7 @@ export default function SlideOutNav() {
         <StripItem icon="matrix" label="Matrix" title="Training Matrix" active={isMatrix} onClick={() => go("/training-matrix")} />
         {canUseReport && <StripItem icon="reports" label="Reports" title="Reports" active={isReport} onClick={() => go("/reports")} />}
         <StripItem icon="calendar" label="Calendar" title="Booking Calendar" active={isCalendar} onClick={() => go("/apps/booking-calendar")} />
+        {canUseBoard && <StripItem icon="attendanceBoard" label="Today" title="Attendance Board" active={isBoard} onClick={() => go("/apps/attendance-board")} />}
         {canUseQualifications && <StripItem icon="qualifications" label="Quals" title="Qualifications Tracker" active={isQualifications} onClick={() => go("/apps/nvq-diploma")} />}
         {canUseGeneralApps && <StripItem icon="expiry" label="Expiry" title="Course Expiry Checker" active={isExpiry} onClick={() => go("/apps/expiry-checker")} />}
         {canAdmin && <StripItem icon="admin" label="Admin" title="Admin" active={isAdmin} onClick={() => go("/admin")} />}

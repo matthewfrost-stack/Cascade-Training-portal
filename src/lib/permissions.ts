@@ -12,6 +12,11 @@ export const PERMISSIONS = {
   ATTENDANCE: {
     canMark: ['scheduler', 'admin'],
   },
+  // Attendance Board (/apps/attendance-board): who's here today on every session.
+  // Managers view only (their own staff); marking uses ATTENDANCE.canMark.
+  ATTENDANCE_BOARD: {
+    canView: ['manager', 'scheduler', 'admin'],
+  },
   ADMIN_DASHBOARD: {
     canView: ['admin', 'scheduler'],
     canEdit: ['admin'],

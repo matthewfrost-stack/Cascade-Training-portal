@@ -16,7 +16,7 @@
 - Maintain reusable booking checklist templates, including removing obsolete items.
 - Sync training records from external systems (Atlas CSV import, Atlas auto-sync cron, iHasco sync).
 - Record attendance automatically via Sign In App webhook integration.
-- Record attendance manually via trainer kiosk register.
+- Record attendance manually via the booking roster or the Attendance Board (`/apps/attendance-board`).
 - Track NVQ and Diploma qualification leads with timeline events.
 - Manage staff accounts, locations, and course definitions.
 
@@ -249,7 +249,6 @@ All routes are Next.js Route Handlers (server-side). Authentication is checked s
 | `/api/book-staff` | admin/scheduler/manager | Add staff to a booking (manager location-scoped) |
 | `/api/booking-calendar` | all roles | Fetch booking calendar events |
 | `/api/booking-calendar/summary` | all roles | Fetch calendar summary view |
-| `/api/attendance/kiosk` | admin/scheduler | Mark attendance via trainer kiosk register |
 | `/api/roster/export` | admin/scheduler | Export scoped roster data as CSV |
 | `/api/admin/checklist-template` | admin | Manage reusable checklist templates |
 | `/api/send-booking-confirmation` | admin/scheduler | Send a confirmation email for a booking |
@@ -319,7 +318,7 @@ External data can be imported via:
 
 Attendance can be recorded three ways:
 1. **Sign In App** (automatic) – Staff sign in at a physical device. The webhook (`/api/integrations/sign-in-app/webhook`) matches the visitor to a profile and marks all their bookings for that day as attended.
-2. **Kiosk Register** (trainer) – Trainers use `/apps/booking-calendar/kiosk?eventId=...` to manually mark attendance per event.
+2. **Attendance Board** (admin/scheduler) – `/apps/attendance-board` (the roster's "Attendance Board" button opens it on that session's day) to mark attendance on every session. Replaced the kiosk register on 2026-12-07.
 3. **Manual** – Via the booking roster in the calendar.
 
 ---
@@ -357,6 +356,11 @@ Always-on workspace constraints that apply to every agent invocation.
 ---
 
 ## 11. Current Development Status
+
+### Roster live refresh + Attendance Board (2026-12-07)
+- **Booking roster refreshes itself:** while the Roster tab of `BookingModal` is open it re-reads `/api/booking-calendar` every 10 s and when the browser tab regains focus, so Sign In App and Attendance Board changes appear without closing the pop-up. It skips a refresh while a save is in flight or the cursor is in a roster box (`data-roster-list`), and a failed background refresh never clears the list.
+- **Attendance Board** `/apps/attendance-board` (NEW, `ATTENDANCE_BOARD.canView`: admin, scheduler, manager; dashboard tile + side-strip "Today"): every session on a day (today by default; ◀ ▶ / date picker). Each session lists everyone booked (home, then name, like the roster) with a status pill: Present / Late (present + minutes late) / Absent (absence reason given) / Booked (not signed in yet), plus counts for each status per session and for the day, a progress bar, sign-in time, minutes late + reason and absence reason. Auto-refreshes every 10 s (same skip rules). Admins/schedulers (`ATTENDANCE.canMark`) can mark present, minutes late, late reason and absence reason, saving the same `bookings` fields as the roster. **Full screen** = display-only big text for a TV (falls back to a page-filling view where the Fullscreen API is blocked). `?date=YYYY-MM-DD` opens a given day. Each row says how the person was marked: "Signed in HH:MM via Sign In App" (attendance_source sign_in_app and attended_at = attendance_marked_at, as the webhook saves them), "Marked present HH:MM on the kiosk" (old kiosk rows) or "Marked present HH:MM by hand" (anything else, incl. a hand re-mark after a Sign In App sign-in). Late shows "Nm late · <reason>" or "reason not given yet" for the automatic "Sign In App"/"Kiosk register" labels (`isAutoLateLabel` in `src/lib/attendanceReasons.ts`), and the late-reason dropdown shows those as blank. Data is role-scoped by the existing calendar route; no SQL.
+- **Kiosk register removed:** `/apps/booking-calendar/kiosk` and `/api/attendance/kiosk` deleted; the roster's "Kiosk Register" button is now "Attendance Board" (opens the board on that session's day). Past bookings marked by the kiosk keep `attendance_source = 'kiosk'` and the "Kiosk register" late label, which the Intelligence Hub still groups as "Not specified".
 
 ### Archive: search + restore unlocks the login (2026-11-19)
 - `/admin/archive` has a **search box** (name, type, home, email). While searching, every matching day group is open and a "N of M match" count shows.
@@ -582,4 +586,4 @@ Edit `src/lib/permissions.ts` — all permission gates read from here.
 
 ---
 
-*Last updated: 2026-12-03*
+*Last updated: 2026-12-07*
