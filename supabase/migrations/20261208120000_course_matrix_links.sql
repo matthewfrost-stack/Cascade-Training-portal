@@ -46,6 +46,9 @@ BEGIN
         ('STAR', 'Manager and Lead Keyworker Star'),
         ('Team Teach Level 2', 'Team Teach Positive Behaviour Training Level 2'),
         ('Team Teach Level 2', 'Team Teach Intermediate Level 2'),
+        -- Refresher renews Level 2 (only if done before it expires; otherwise the full course).
+        ('Team Teach Refresher', 'Team Teach Positive Behaviour Training Level 2'),
+        ('Team Teach Refresher', 'Team Teach Intermediate Level 2'),
         ('Team Teach Advanced', 'Team Teach Positive Behaviour Training Advanced Modules'),
         ('Team Teach Advanced', 'Team Teach Advanced Module - Ground Holds'),
         ('Team Teach Advanced', 'Team Teach Advanced Module - Weapons'),
@@ -75,8 +78,9 @@ END $$;
 NOTIFY pgrst, 'reload schema';
 
 -- Check: each linked calendar course and its matrix column(s), live then dev.
--- Expect 10 calendar courses per schema (15 links: Team Teach Advanced 3;
--- Team Teach Level 2, Norfolk Steps Up & Advanced, Advance Medication 2 each).
+-- Expect 11 calendar courses per schema (17 links: Team Teach Advanced 3;
+-- Team Teach Level 2, Team Teach Refresher, Norfolk Steps Up & Advanced,
+-- Advance Medication 2 each).
 SELECT 'public' AS schema, c.name AS calendar_course, string_agg(regexp_replace(t.name, '\s+', ' ', 'g'), ' + ' ORDER BY t.name) AS matrix_columns
 FROM public.course_matrix_links l JOIN public.courses c ON c.id = l.course_id JOIN public.training_courses t ON t.id = l.training_course_id
 GROUP BY c.name
