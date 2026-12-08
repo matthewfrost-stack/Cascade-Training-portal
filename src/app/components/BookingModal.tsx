@@ -43,6 +43,24 @@ interface RosterRow {
   profiles?: { full_name?: string | null; location?: string | null } | null;
 }
 
+// Where a person stands on this session's course (from /api/booking-calendar/course-status).
+interface CourseStatus {
+  tone: 'green' | 'amber' | 'red' | 'text';
+  label: string;
+  expiry?: string | null;
+  oneOff?: boolean;
+  allocated?: boolean;
+  rank: number;
+}
+// Nobody on the matrix for this course yet: the matrix's red "Missing".
+const MISSING_STATUS: CourseStatus = { tone: 'text', label: 'Missing', rank: 2 };
+
+const formatUkDate = (iso?: string | null) => {
+  if (!iso) return '';
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+};
+
 interface BookingModalProps {
   event: BookingEvent;
   onClose: () => void;
@@ -66,6 +84,10 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
   const isStaff = userRole === 'staff';
   const [userLocation, setUserLocation] = useState<string | null>(null);
   const [expandedLocations, setExpandedLocations] = useState<Set<string>>(new Set());
+  // Each person's matrix status for this course (null = still loading / failed).
+  const [courseStatuses, setCourseStatuses] = useState<Record<string, CourseStatus> | null>(null);
+  // False when this course isn't on any training matrix: no labels, no urgency order.
+  const [courseOnMatrix, setCourseOnMatrix] = useState(true);
   // Counts attendance saves still in flight so the auto-refresh waits for them.
   const pendingSavesRef = useRef(0);
   const courseDefaultCapacity = Number(event?.courses?.max_attendees) || 10;
@@ -147,6 +169,68 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
       void fetchInitialDataRef.current();
     }
   }, [userRole, userLocation, event.id]);
+
+  // Matrix status for this session's course, shown next to each person in Add Staff.
+  useEffect(() => {
+    if (!userRole || isStaff) return;
+    let active = true;
+    setCourseStatuses(null);
+    (async () => {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+        const response = await fetch(`/api/booking-calendar/course-status?eventId=${encodeURIComponent(event.id)}`, {
+          credentials: 'include',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!response.ok) throw new Error(`course-status ${response.status}`);
+        const payload = await response.json();
+        if (active) {
+          setCourseOnMatrix(payload.onMatrix !== false);
+          setCourseStatuses(payload.statuses || {});
+        }
+      } catch (error) {
+        console.error('Failed to load course statuses:', error);
+        if (active) {
+          setCourseOnMatrix(false);
+          setCourseStatuses({});
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [userRole, isStaff, event.id]);
+
+  const statusFor = (staffId: string): CourseStatus => courseStatuses?.[staffId] ?? MISSING_STATUS;
+
+  const renderCourseStatus = (staffId: string) => {
+    if (!courseOnMatrix) return null;
+    if (courseStatuses === null) {
+      return <span className="text-[10px] font-bold opacity-50">…</span>;
+    }
+    const st = statusFor(staffId);
+    const toneClass =
+      st.tone === 'green' ? (isDark ? 'bg-green-900 text-green-100' : 'bg-green-100 text-green-900')
+      : st.tone === 'amber' ? (isDark ? 'bg-amber-900 text-amber-100' : 'bg-amber-100 text-amber-900')
+      : st.tone === 'red' ? (isDark ? 'bg-red-900 text-red-100' : 'bg-red-100 text-red-900')
+      : st.label === 'Missing' ? (isDark ? 'bg-red-950/30 text-red-400' : 'bg-red-50 text-red-600')
+      : st.label === 'Allocated' ? (isDark ? 'bg-blue-950/40 text-blue-300' : 'bg-blue-50 text-blue-700')
+      : st.label === 'Not Yet Due' ? (isDark ? 'bg-purple-950/40 text-purple-300' : 'bg-purple-50 text-purple-700')
+      : (isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600');
+    let main: string;
+    if (st.tone === 'text') main = st.label;
+    else if (st.oneOff) main = 'One-Off';
+    else if (!st.expiry) main = 'No expiry date';
+    else main = `${st.tone === 'red' ? 'Expired' : 'Exp'} ${formatUkDate(st.expiry)}`;
+    const sub = st.tone === 'text' && st.label === 'Allocated' && st.expiry
+      ? `Exp ${formatUkDate(st.expiry)}`
+      : st.tone !== 'text' && st.allocated ? 'Allocated' : '';
+    return (
+      <span className={`shrink-0 flex flex-col items-end px-2 py-1 rounded-lg text-[10px] font-bold leading-tight ${toneClass}`} title={`${event.courses?.name || 'Course'} on the matrix`}>
+        <span>{main}</span>
+        {sub && <span className="font-normal opacity-75">{sub}</span>}
+      </span>
+    );
+  };
 
   useEffect(() => {
     const handleThemeChange = (event: Event) => {
@@ -407,10 +491,21 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
       grouped[location].push(person);
     });
 
-    // Sort locations alphabetically
+    // Sort locations alphabetically; within each home, most urgent first
+    // (expired, expiring, missing, allocated, not yet due, in date, N/A),
+    // then soonest expiry, then name.
     const sorted: Record<string, StaffOption[]> = {};
     Object.keys(grouped).sort().forEach(key => {
-      sorted[key] = grouped[key];
+      sorted[key] = [...grouped[key]].sort((a, b) => {
+        if (!courseOnMatrix) return (a.full_name || '').localeCompare(b.full_name || '');
+        const sa = statusFor(a.id);
+        const sb = statusFor(b.id);
+        if (sa.rank !== sb.rank) return sa.rank - sb.rank;
+        const ea = sa.expiry || '9999-12-31';
+        const eb = sb.expiry || '9999-12-31';
+        if (ea !== eb) return ea.localeCompare(eb);
+        return (a.full_name || '').localeCompare(b.full_name || '');
+      });
     });
 
     return sorted;
@@ -749,6 +844,9 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
                 className="w-full p-3 mb-4 rounded-xl text-xs border outline-none"
                 value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} 
               />
+              {courseStatuses !== null && !courseOnMatrix && (
+                <p className="-mt-2 mb-3 text-[10px] font-bold uppercase opacity-60">This course isn&apos;t on the training matrix, so no expiry dates to show.</p>
+              )}
               <div className="space-y-2">
                 {Object.entries(getStaffByLocation()).map(([locationName, staffList]) => (
                   <div key={locationName}>
@@ -779,6 +877,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
                               <span className="text-xs font-bold block text-black dark:text-white">{person.full_name}</span>
                               <span className="text-[9px] uppercase font-black opacity-50">📍 {person.location}</span>
                             </div>
+                            {renderCourseStatus(person.id)}
                           </label>
                         ))}
                       </div>

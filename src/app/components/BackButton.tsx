@@ -25,11 +25,7 @@ function getParentRoute(pathname: string | null): string {
   if (
     pathname === '/training-matrix' ||
     pathname === '/apps/booking-calendar' ||
-    pathname.startsWith('/apps/booking-calendar/') ||
-    pathname === '/apps/expiry-checker' ||
-    pathname.startsWith('/apps/expiry-checker/') ||
-    pathname === '/apps/training-course-checker' ||
-    pathname.startsWith('/apps/training-course-checker/')
+    pathname.startsWith('/apps/booking-calendar/')
   ) {
     return '/dashboard';
   }
@@ -42,7 +38,9 @@ function getParentRoute(pathname: string | null): string {
     pathname === '/analytics' ||
     pathname.startsWith('/analytics/') ||
     pathname === '/feedback/results' ||
-    pathname.startsWith('/feedback/results/')
+    pathname.startsWith('/feedback/results/') ||
+    pathname === '/apps/training-course-checker' ||
+    pathname.startsWith('/apps/training-course-checker/')
   ) {
     return '/reports';
   }

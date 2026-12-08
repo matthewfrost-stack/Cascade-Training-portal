@@ -32,6 +32,10 @@ export const PERMISSIONS = {
   INTELLIGENCE_HUB: {
     canView: ['admin', 'scheduler'],
   },
+  /** Course Breakdown / TNA (/apps/training-course-checker), on the Reports page. */
+  COURSE_BREAKDOWN: {
+    canView: ['admin', 'scheduler'],
+  },
   FEEDBACK_RESULTS: {
     canView: ['admin', 'scheduler'],
     canDelete: ['admin'],

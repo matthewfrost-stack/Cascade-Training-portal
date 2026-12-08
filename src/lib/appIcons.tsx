@@ -32,7 +32,7 @@ import {
  */
 export type AppIconName =
   | 'home' | 'matrix' | 'reports' | 'calendar' | 'attendanceBoard' | 'qualifications' | 'expiry' | 'admin'
-  | 'compliance' | 'hub' | 'feedback'
+  | 'compliance' | 'hub' | 'feedback' | 'breakdown'
   | 'staff' | 'archive' | 'duplicates' | 'venues' | 'courses' | 'checklist' | 'attendanceReasons' | 'emails' | 'sync'
   | 'enquiries' | 'careCertificate' | 'level3' | 'level5';
 
@@ -49,6 +49,7 @@ const ICONS: Record<AppIconName, { icon: LucideIcon; bg: string }> = {
   compliance: { icon: ClipboardCheck, bg: 'bg-emerald-600' },
   hub: { icon: TrendingUp, bg: 'bg-sky-600' },
   feedback: { icon: Star, bg: 'bg-amber-500' },
+  breakdown: { icon: CalendarClock, bg: 'bg-rose-600' },
   // Admin page
   staff: { icon: Users, bg: 'bg-blue-600' },
   archive: { icon: Archive, bg: 'bg-sky-600' },

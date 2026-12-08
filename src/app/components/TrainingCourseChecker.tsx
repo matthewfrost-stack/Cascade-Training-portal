@@ -551,12 +551,12 @@ export default function TrainingCourseChecker({ isDark }: { isDark: boolean }) {
       <div className={`border-b transition-colors duration-300 ${isDark ? 'border-gray-800 bg-gray-800' : 'border-gray-200 bg-white'}`}>
         <div className="px-4 sm:px-6 lg:px-8 py-8 max-w-7xl mx-auto">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
-            <BackButton to="/apps/expiry-checker" />
+            <BackButton to="/reports" />
             <div className="flex-1" />
           </div>
           <div className="text-center">
           <h1 className={`text-4xl font-bold transition-colors duration-300 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-            Training Course Checker
+            Course Breakdown (TNA)
           </h1>
           <p className={`mt-3 text-lg transition-colors duration-300 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
             Breakdown of expiring, allocated training, and expired courses across all homes

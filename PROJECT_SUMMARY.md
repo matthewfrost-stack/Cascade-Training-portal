@@ -50,8 +50,7 @@ training-portal/
 │   │   ├── training-matrix/    # Full staff × course compliance matrix
 │   │   ├── apps/
 │   │   │   ├── booking-calendar/      # Course booking and scheduling
-│   │   │   ├── expiry-checker/        # Single-location expiry checker
-│   │   │   └── training-course-checker/ # TNA (Training Needs Analysis) checker
+│   │   │   └── training-course-checker/ # Course Breakdown / TNA (opened from Reports)
 │   │   ├── analytics/          # Reporting and analytics views
 │   │   ├── auth/               # Login, password-change flows
 │   │   ├── profile/            # User profile page
@@ -106,14 +105,15 @@ Client auth state and role permissions are managed via `useCurrentUserProfile()`
 
 The root landing page after login is the **Training Dashboard**: the everyday tools, in this order:
 1. **Training Matrix** – `/training-matrix`
-2. **Reports** – `/reports` (admin, scheduler: Compliance Report, Intelligence Hub, Feedback Results; managers go straight to the Compliance Report)
+2. **Reports** – `/reports` (admin, scheduler: Compliance Report, Intelligence Hub, Feedback Results, Course Breakdown (TNA); managers go straight to the Compliance Report)
 3. **Booking Calendar** – `/apps/booking-calendar`
 4. **Qualifications Tracker** – `/apps/nvq-diploma` (enquiries, Care Certificate, Level 3, Level 5)
-5. **Course Expiry Checker** – `/apps/expiry-checker`
+
+The Course Expiry Checker was removed on 2026-12-08: each person's expiry for a course now shows in the Booking Calendar's Add Staff list.
 
 Matrix Sync moved to Admin → Data (2026-11-20).
 
-Navigation (`SlideOutNav.tsx`): an **always-visible side strip** of coloured icon badges with a short label under each (Home, Matrix, Reports, Calendar, Quals, Expiry, Admin – admins only) and a drawer with the same items plus Admin shortcuts (Manage Staff, Emails & Feedback, Archive – admin only).
+Navigation (`SlideOutNav.tsx`): an **always-visible side strip** of coloured icon badges with a short label under each (Home, Matrix, Reports, Calendar, Today, Quals, Admin – admins only) and a drawer with the same items plus Admin shortcuts (Manage Staff, Emails & Feedback, Archive – admin only).
 
 ---
 
@@ -131,15 +131,8 @@ The most complex view. Displays every staff member's training status across all 
 
 ---
 
-### Course Expiry Checker (`/apps/expiry-checker`)
-`src/app/components/CourseExpiryChecker.tsx`
-
-Displays expiring and expired certifications for a selected location. Used for day-to-day compliance checking.
-
----
-
-### Training Course Checker / TNA (`/apps/training-course-checker`)
-`src/app/components/TrainingCourseChecker.tsx`
+### Course Breakdown / TNA (`/apps/training-course-checker`)
+`src/app/components/TrainingCourseChecker.tsx` — opened from the Reports page; admin + scheduler only (`COURSE_BREAKDOWN.canView`).
 
 The Training Needs Analysis (TNA) tool. Aggregates training records across the whole organisation.
 
@@ -195,7 +188,6 @@ Older notes on the individual tools:
 |---|---|
 | `FixedHeader.tsx` | Top header with theme toggle and profile dropdown |
 | `TrainingCourseChecker.tsx` | TNA summary + drill-down (see §5) |
-| `CourseExpiryChecker.tsx` | Per-location expiry view |
 | `RecordHoverPopoverModal.tsx` | Reusable hover popover + click-to-expand modal for record lists |
 | `AddStaffModal.tsx` | Multi-step modal for creating a new staff member |
 | `BookingModal.tsx` | Booking form, roster, attendance, export, roster settings; both tabs have collapsible sticky location headers |
@@ -249,6 +241,7 @@ All routes are Next.js Route Handlers (server-side). Authentication is checked s
 | `/api/book-staff` | admin/scheduler/manager | Add staff to a booking (manager location-scoped) |
 | `/api/booking-calendar` | all roles | Fetch booking calendar events |
 | `/api/booking-calendar/summary` | all roles | Fetch calendar summary view |
+| `/api/booking-calendar/course-status` | admin, scheduler, manager | Each person's matrix status for a session's course (Add Staff labels), role-scoped |
 | `/api/roster/export` | admin/scheduler | Export scoped roster data as CSV |
 | `/api/admin/checklist-template` | admin | Manage reusable checklist templates |
 | `/api/send-booking-confirmation` | admin/scheduler | Send a confirmation email for a booking |
@@ -304,8 +297,7 @@ Supabase DB
         (staff_id, course_id, location_id, completion_date, expiry_date, override_note)
               │
               ├── /api/training-matrix  →  MatrixLayout.tsx  (grid: all staff × all courses)
-              ├── /api/courses/expiring →  TrainingCourseChecker.tsx  (TNA / expiry dashboard)
-              └── /api/courses/expiring →  CourseExpiryChecker.tsx  (per-location view)
+              └── /api/courses/expiring →  TrainingCourseChecker.tsx  (Course Breakdown / TNA)
 ```
 
 External data can be imported via:
@@ -356,6 +348,12 @@ Always-on workspace constraints that apply to every agent invocation.
 ---
 
 ## 11. Current Development Status
+
+### Expiry in the booking list; Expiry Checker removed (2026-12-08)
+- **Add Staff labels:** in `BookingModal` → Add Staff, each person shows where they are on the session's course, from `/api/booking-calendar/course-status?eventId=` (NEW, service client because of RLS; managers/schedulers only get people linked to their homes). Calendar events use `courses`, the matrix uses `training_courses`, so they are matched by name ("X" = "X (Careskills)", `canonicalCourseName`). Latest completion across all homes wins. Colours follow the matrix: green in date / One-Off, amber expires within 2 months, red expired or no expiry date; a small "Allocated" line if also allocated. No date → the matrix's words: Allocated (+ Exp date if any), Not Yet Due, N/A, or Missing (no record). If the course is on no matrix, no labels and a one-line note.
+- **Urgency order:** within each home, red → amber → Missing → Allocated → Not Yet Due → green → N/A, then soonest expiry, then name. Search box unchanged.
+- **Removed:** `/apps/expiry-checker` and `CourseExpiryChecker.tsx`, its dashboard tile and side-strip/drawer links. The `/api/courses/expiring|expired|allocated-training` routes stay (Course Breakdown uses them).
+- **Course Breakdown (TNA)** now has a tile on Reports (new `COURSE_BREAKDOWN` permission: admin, scheduler; page blocks other roles; back goes to /reports; heading renamed from "Training Course Checker"). No SQL.
 
 ### Roster live refresh + Attendance Board (2026-12-07)
 - **Booking roster refreshes itself:** while the Roster tab of `BookingModal` is open it re-reads `/api/booking-calendar` every 10 s and when the browser tab regains focus, so Sign In App and Attendance Board changes appear without closing the pop-up. It skips a refresh while a save is in flight or the cursor is in a roster box (`data-roster-list`), and a failed background refresh never clears the list.
@@ -586,4 +584,4 @@ Edit `src/lib/permissions.ts` — all permission gates read from here.
 
 ---
 
-*Last updated: 2026-12-07*
+*Last updated: 2026-12-08*

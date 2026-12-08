@@ -9,8 +9,8 @@ import { hasPermission } from '@/lib/permissions';
 import { useCurrentUserProfile } from '@/lib/useCurrentUserProfile';
 
 /**
- * Reports: Compliance Report (admin, scheduler, manager), Intelligence Hub and
- * Feedback Results (admin, scheduler). Someone who can only see the compliance
+ * Reports: Compliance Report (admin, scheduler, manager), Intelligence Hub,
+ * Feedback Results and Course Breakdown / TNA (admin, scheduler). Someone who can only see the compliance
  * report (managers) goes straight to it.
  */
 export default function ReportsPage() {
@@ -20,7 +20,8 @@ export default function ReportsPage() {
   const canCompliance = hasPermission(role, 'COMPLIANCE_REPORT', 'canView');
   const canHub = hasPermission(role, 'INTELLIGENCE_HUB', 'canView');
   const canFeedback = hasPermission(role, 'FEEDBACK_RESULTS', 'canView');
-  const onlyCompliance = canCompliance && !canHub && !canFeedback;
+  const canBreakdown = hasPermission(role, 'COURSE_BREAKDOWN', 'canView');
+  const onlyCompliance = canCompliance && !canHub && !canFeedback && !canBreakdown;
 
   useEffect(() => {
     if (!loading && onlyCompliance) router.replace('/reports/compliance');
@@ -34,7 +35,7 @@ export default function ReportsPage() {
     <main className="min-h-screen bg-slate-50 p-4 transition-colors dark:bg-slate-950 md:p-8">
       <div className="mx-auto max-w-7xl">
         <MainHeader title="Reports" backPath="/" showThemeToggle={false} />
-        {!canCompliance && !canHub && !canFeedback ? (
+        {!canCompliance && !canHub && !canFeedback && !canBreakdown ? (
           <div className="rounded-3xl border border-red-200 bg-red-50 p-6 font-bold text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">You do not have permission to view reports.</div>
         ) : (
           <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -66,6 +67,16 @@ export default function ReportsPage() {
                 accent="amber"
                 actionText="View Results"
                 onClick={() => router.push('/feedback/results')}
+              />
+            )}
+            {canBreakdown && (
+              <TileButton
+                title="Course Breakdown (TNA)"
+                description="Training needs analysis: how many people need each course, with expiring, expired and allocated counts by home."
+                icon={<AppIcon name="breakdown" size="lg" />}
+                accent="rose"
+                actionText="Open Breakdown"
+                onClick={() => router.push('/apps/training-course-checker')}
               />
             )}
           </div>
