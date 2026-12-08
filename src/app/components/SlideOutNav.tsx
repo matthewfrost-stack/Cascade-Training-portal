@@ -82,7 +82,6 @@ export default function SlideOutNav() {
   const isCalendar = pathname.startsWith("/apps/booking-calendar");
   const isBoard = pathname.startsWith("/apps/attendance-board");
   const canUseBoard = !loading && hasPermission(userRole, "ATTENDANCE_BOARD", "canView");
-  const isExpiry = pathname.startsWith("/apps/expiry-checker");
   const isQualifications = pathname.startsWith("/apps/nvq-diploma");
   const isAdmin = pathname.startsWith("/admin") || pathname === "/automation-control";
   const isReport = pathname.startsWith("/reports") || pathname.startsWith("/analytics") || pathname.startsWith("/feedback/results");
@@ -100,7 +99,6 @@ export default function SlideOutNav() {
         <StripItem icon="calendar" label="Calendar" title="Booking Calendar" active={isCalendar} onClick={() => go("/apps/booking-calendar")} />
         {canUseBoard && <StripItem icon="attendanceBoard" label="Today" title="Attendance Board" active={isBoard} onClick={() => go("/apps/attendance-board")} />}
         {canUseQualifications && <StripItem icon="qualifications" label="Quals" title="Qualifications Tracker" active={isQualifications} onClick={() => go("/apps/nvq-diploma")} />}
-        {canUseGeneralApps && <StripItem icon="expiry" label="Expiry" title="Course Expiry Checker" active={isExpiry} onClick={() => go("/apps/expiry-checker")} />}
         {canAdmin && <StripItem icon="admin" label="Admin" title="Admin" active={isAdmin} onClick={() => go("/admin")} />}
       </div>
 
@@ -238,26 +236,6 @@ export default function SlideOutNav() {
                           </p>
                         </div>
                       </button>
-
-                      {canUseGeneralApps && <button
-                        type="button"
-                        onClick={() => go("/apps/expiry-checker")}
-                        className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition-all text-left border ${
-                          isExpiry
-                            ? "bg-blue-50 border-blue-300 dark:bg-blue-950/60 dark:border-blue-800 font-semibold"
-                            : "bg-white border-slate-200/80 dark:bg-slate-900/20 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900"
-                        }`}
-                      >
-                        <AppIcon name="expiry" size="xs" />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
-                            Course Expiry
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            Expiring & expired
-                          </p>
-                        </div>
-                      </button>}
 
                       {canUseQualifications && <button
                         type="button"

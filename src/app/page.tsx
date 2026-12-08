@@ -167,16 +167,6 @@ export default function LandingPage() {
               onClick={() => router.push('/apps/nvq-diploma')}
             />
           )}
-
-          {/* Course Expiry Checker Card */}
-          <TileButton
-            title="Course Expiry Checker"
-            description="Track staff training certifications, expiry dates, and manage course compliance across your organization."
-            icon={<AppIcon name="expiry" size="lg" />}
-            accent="rose"
-            actionText="Open App"
-            onClick={() => router.push('/apps/expiry-checker')}
-          />
         </div>
       </div>
     </div>
