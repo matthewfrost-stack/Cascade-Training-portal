@@ -21,6 +21,8 @@ export const dynamic = 'force-dynamic';
  *   tone 'red'    – expired, or completed with no expiry date
  *   tone 'text'   – no date: Allocated / Not Yet Due / N/A / Missing
  * If none of their homes has the column: 'Not on their matrix'.
+ * Refresher sessions (course name contains "Refresher") only renew a course
+ * that is still in date, so red and Missing get note 'Needs full course'.
  * If someone has records at more than one home, the latest completion wins.
  *
  * Read with the service client: the browser cannot read staff_training_matrix (RLS).
@@ -34,6 +36,7 @@ type Part = {
   expiry?: string | null;  // YYYY-MM-DD
   oneOff?: boolean;
   allocated?: boolean;
+  note?: string;           // e.g. 'Needs full course' on a refresher session
   rank: number;
 };
 export type CourseStatus = {
@@ -110,6 +113,7 @@ export async function GET(request: NextRequest) {
     if (!event) return NextResponse.json({ error: 'Session not found' }, { status: 404 });
 
     const eventCourse = Array.isArray(event.courses) ? event.courses[0] : event.courses;
+    const isRefresher = /refresher/i.test(eventCourse?.name || '');
     const allCourses = await fetchAll<CourseRow>((from, to) =>
       service.from('training_courses').select('id, name, expiry_months, never_expires').range(from, to));
 
@@ -196,10 +200,14 @@ export async function GET(request: NextRequest) {
         continue;
       }
       const mine = rowsOf.get(staffId) || [];
-      const parts: Part[] = applicable.map((column) => ({
-        column: shorts[columns.indexOf(column)],
-        ...judge(mine.filter((row) => column.ids.includes(row.course_id)), column, today, amberUntil),
-      }));
+      const parts: Part[] = applicable.map((column) => {
+        const part: Part = {
+          column: shorts[columns.indexOf(column)],
+          ...judge(mine.filter((row) => column.ids.includes(row.course_id)), column, today, amberUntil),
+        };
+        if (isRefresher && (part.tone === 'red' || part.label === 'Missing')) part.note = 'Needs full course';
+        return part;
+      });
       const urgent = parts.reduce((a, b) => (b.rank < a.rank || (b.rank === a.rank && (b.expiry || '9') < (a.expiry || '9')) ? b : a));
       statuses[staffId] = { parts, rank: urgent.rank, expiry: urgent.expiry };
     }
@@ -208,6 +216,7 @@ export async function GET(request: NextRequest) {
       statuses,
       onMatrix: true,
       multiColumn: columns.length > 1,
+      refresher: isRefresher,
       columns: columns.map((c) => c.name),
     });
   } catch (error) {

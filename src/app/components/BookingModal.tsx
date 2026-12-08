@@ -52,6 +52,7 @@ interface CourseStatusPart {
   expiry?: string | null;
   oneOff?: boolean;
   allocated?: boolean;
+  note?: string;
   rank: number;
 }
 interface CourseStatus {
@@ -96,6 +97,8 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
   const [courseStatuses, setCourseStatuses] = useState<Record<string, CourseStatus> | null>(null);
   // False when this course isn't on any training matrix: no labels, no urgency order.
   const [courseOnMatrix, setCourseOnMatrix] = useState(true);
+  // Refresher session: people with no record at all (not in the response) also need the full course.
+  const [courseIsRefresher, setCourseIsRefresher] = useState(false);
   // Counts attendance saves still in flight so the auto-refresh waits for them.
   const pendingSavesRef = useRef(0);
   const courseDefaultCapacity = Number(event?.courses?.max_attendees) || 10;
@@ -195,6 +198,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
         const payload = await response.json();
         if (active) {
           setCourseOnMatrix(payload.onMatrix !== false);
+          setCourseIsRefresher(Boolean(payload.refresher));
           setCourseStatuses(payload.statuses || {});
         }
       } catch (error) {
@@ -208,7 +212,8 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
     return () => { active = false; };
   }, [userRole, isStaff, event.id]);
 
-  const statusFor = (staffId: string): CourseStatus => courseStatuses?.[staffId] ?? MISSING_STATUS;
+  const statusFor = (staffId: string): CourseStatus => courseStatuses?.[staffId]
+    ?? (courseIsRefresher ? { ...MISSING_STATUS, parts: [{ ...MISSING_STATUS.parts[0], note: 'Needs full course' }] } : MISSING_STATUS);
 
   const renderCourseStatus = (staffId: string) => {
     if (!courseOnMatrix) return null;
@@ -245,13 +250,14 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
     else if (part.oneOff) main = 'One-Off';
     else if (!part.expiry) main = 'No expiry date';
     else main = `${part.tone === 'red' ? 'Expired' : 'Exp'} ${formatUkDate(part.expiry)}`;
-    const sub = part.tone === 'text' && part.label === 'Allocated' && part.expiry
+    const sub = part.note ? part.note
+      : part.tone === 'text' && part.label === 'Allocated' && part.expiry
       ? `Exp ${formatUkDate(part.expiry)}`
       : part.tone !== 'text' && part.allocated ? 'Allocated' : '';
     return (
       <span key={key} className={`flex flex-col items-end px-2 py-1 rounded-lg text-[10px] font-bold leading-tight ${toneClass}`}>
         <span>{showColumn && part.column ? <span className="font-normal opacity-80">{part.column}: </span> : null}{main}</span>
-        {sub && <span className="font-normal opacity-75">{sub}</span>}
+        {sub && <span className={part.note ? 'font-black uppercase tracking-wide text-[9px]' : 'font-normal opacity-75'}>{sub}</span>}
       </span>
     );
   };
