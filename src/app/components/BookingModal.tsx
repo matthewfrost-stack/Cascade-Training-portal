@@ -43,8 +43,10 @@ interface RosterRow {
   profiles?: { full_name?: string | null; location?: string | null } | null;
 }
 
-// Where a person stands on this session's course (from /api/booking-calendar/course-status).
-interface CourseStatus {
+// Where a person stands on this session's course (from /api/booking-calendar/course-status):
+// one part per matrix column the course counts for at their home.
+interface CourseStatusPart {
+  column: string;
   tone: 'green' | 'amber' | 'red' | 'text';
   label: string;
   expiry?: string | null;
@@ -52,8 +54,14 @@ interface CourseStatus {
   allocated?: boolean;
   rank: number;
 }
+interface CourseStatus {
+  parts: CourseStatusPart[];
+  rank: number;
+  expiry?: string | null;
+  notOnMatrix?: boolean;
+}
 // Nobody on the matrix for this course yet: the matrix's red "Missing".
-const MISSING_STATUS: CourseStatus = { tone: 'text', label: 'Missing', rank: 2 };
+const MISSING_STATUS: CourseStatus = { parts: [{ column: '', tone: 'text', label: 'Missing', rank: 2 }], rank: 2 };
 
 const formatUkDate = (iso?: string | null) => {
   if (!iso) return '';
@@ -208,25 +216,41 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
       return <span className="text-[10px] font-bold opacity-50">…</span>;
     }
     const st = statusFor(staffId);
+    if (st.notOnMatrix) {
+      return (
+        <span className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold ${isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'}`} title="This course isn't on the matrix for their home">
+          Not on their matrix
+        </span>
+      );
+    }
+    return (
+      <span className="shrink-0 flex flex-col items-end gap-1" title={`${event.courses?.name || 'Course'} on the matrix`}>
+        {st.parts.map((part, i) => renderStatusPart(part, i, st.parts.length > 1))}
+      </span>
+    );
+  };
+
+  // showColumn: the person has more than one matrix column for this course, so name each line.
+  const renderStatusPart = (part: CourseStatusPart, key: number, showColumn: boolean) => {
     const toneClass =
-      st.tone === 'green' ? (isDark ? 'bg-green-900 text-green-100' : 'bg-green-100 text-green-900')
-      : st.tone === 'amber' ? (isDark ? 'bg-amber-900 text-amber-100' : 'bg-amber-100 text-amber-900')
-      : st.tone === 'red' ? (isDark ? 'bg-red-900 text-red-100' : 'bg-red-100 text-red-900')
-      : st.label === 'Missing' ? (isDark ? 'bg-red-950/30 text-red-400' : 'bg-red-50 text-red-600')
-      : st.label === 'Allocated' ? (isDark ? 'bg-blue-950/40 text-blue-300' : 'bg-blue-50 text-blue-700')
-      : st.label === 'Not Yet Due' ? (isDark ? 'bg-purple-950/40 text-purple-300' : 'bg-purple-50 text-purple-700')
+      part.tone === 'green' ? (isDark ? 'bg-green-900 text-green-100' : 'bg-green-100 text-green-900')
+      : part.tone === 'amber' ? (isDark ? 'bg-amber-900 text-amber-100' : 'bg-amber-100 text-amber-900')
+      : part.tone === 'red' ? (isDark ? 'bg-red-900 text-red-100' : 'bg-red-100 text-red-900')
+      : part.label === 'Missing' ? (isDark ? 'bg-red-950/30 text-red-400' : 'bg-red-50 text-red-600')
+      : part.label === 'Allocated' ? (isDark ? 'bg-blue-950/40 text-blue-300' : 'bg-blue-50 text-blue-700')
+      : part.label === 'Not Yet Due' ? (isDark ? 'bg-purple-950/40 text-purple-300' : 'bg-purple-50 text-purple-700')
       : (isDark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600');
     let main: string;
-    if (st.tone === 'text') main = st.label;
-    else if (st.oneOff) main = 'One-Off';
-    else if (!st.expiry) main = 'No expiry date';
-    else main = `${st.tone === 'red' ? 'Expired' : 'Exp'} ${formatUkDate(st.expiry)}`;
-    const sub = st.tone === 'text' && st.label === 'Allocated' && st.expiry
-      ? `Exp ${formatUkDate(st.expiry)}`
-      : st.tone !== 'text' && st.allocated ? 'Allocated' : '';
+    if (part.tone === 'text') main = part.label;
+    else if (part.oneOff) main = 'One-Off';
+    else if (!part.expiry) main = 'No expiry date';
+    else main = `${part.tone === 'red' ? 'Expired' : 'Exp'} ${formatUkDate(part.expiry)}`;
+    const sub = part.tone === 'text' && part.label === 'Allocated' && part.expiry
+      ? `Exp ${formatUkDate(part.expiry)}`
+      : part.tone !== 'text' && part.allocated ? 'Allocated' : '';
     return (
-      <span className={`shrink-0 flex flex-col items-end px-2 py-1 rounded-lg text-[10px] font-bold leading-tight ${toneClass}`} title={`${event.courses?.name || 'Course'} on the matrix`}>
-        <span>{main}</span>
+      <span key={key} className={`flex flex-col items-end px-2 py-1 rounded-lg text-[10px] font-bold leading-tight ${toneClass}`}>
+        <span>{showColumn && part.column ? <span className="font-normal opacity-80">{part.column}: </span> : null}{main}</span>
         {sub && <span className="font-normal opacity-75">{sub}</span>}
       </span>
     );
