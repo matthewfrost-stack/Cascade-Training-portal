@@ -99,6 +99,8 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
   const [courseOnMatrix, setCourseOnMatrix] = useState(true);
   // Refresher session: people with no record at all (not in the response) also need the full course.
   const [courseIsRefresher, setCourseIsRefresher] = useState(false);
+  // Set when the matrix dates couldn't be loaded (shown instead of the labels).
+  const [courseStatusError, setCourseStatusError] = useState<string | null>(null);
   // Counts attendance saves still in flight so the auto-refresh waits for them.
   const pendingSavesRef = useRef(0);
   const courseDefaultCapacity = Number(event?.courses?.max_attendees) || 10;
@@ -186,6 +188,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
     if (!userRole || isStaff) return;
     let active = true;
     setCourseStatuses(null);
+    setCourseStatusError(null);
     (async () => {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
@@ -194,7 +197,10 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
           credentials: 'include',
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
-        if (!response.ok) throw new Error(`course-status ${response.status}`);
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body?.error || `error ${response.status}`);
+        }
         const payload = await response.json();
         if (active) {
           setCourseOnMatrix(payload.onMatrix !== false);
@@ -204,6 +210,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
       } catch (error) {
         console.error('Failed to load course statuses:', error);
         if (active) {
+          setCourseStatusError(error instanceof Error ? error.message : 'unknown error');
           setCourseOnMatrix(false);
           setCourseStatuses({});
         }
@@ -875,7 +882,11 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
                 value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} 
               />
               {courseStatuses !== null && !courseOnMatrix && (
-                <p className="-mt-2 mb-3 text-[10px] font-bold uppercase opacity-60">This course isn&apos;t on the training matrix, so no expiry dates to show.</p>
+                courseStatusError ? (
+                  <p className="-mt-2 mb-3 text-[10px] font-bold text-amber-500">Couldn&apos;t load the matrix dates ({courseStatusError}). Close and reopen the session to try again.</p>
+                ) : (
+                  <p className="-mt-2 mb-3 text-[10px] font-bold uppercase opacity-60">This course isn&apos;t linked to the training matrix (Admin → Setup → Courses), so no expiry dates to show.</p>
+                )
               )}
               <div className="space-y-2">
                 {Object.entries(getStaffByLocation()).map(([locationName, staffList]) => (
