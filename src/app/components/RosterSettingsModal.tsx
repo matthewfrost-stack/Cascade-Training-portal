@@ -8,7 +8,6 @@ import { formatDuration, timeToMinutes } from '@/lib/trainingEventTime';
 
 interface RosterSettingsModalProps {
   eventId: string;
-  courseId: string;
   eventDate: string;
   courseName: string;
   defaultCapacity: number;
@@ -19,7 +18,6 @@ interface RosterSettingsModalProps {
   currentPmBreakMinutes: number;
   currentStartTime: string;
   currentEndTime: string;
-  venue: string | null;
   bookedCount: number;
   onClose: () => void;
   onSaved: (settings: {
@@ -35,7 +33,6 @@ interface RosterSettingsModalProps {
 
 export default function RosterSettingsModal({
   eventId,
-  courseId,
   eventDate,
   courseName,
   defaultCapacity,
@@ -46,7 +43,6 @@ export default function RosterSettingsModal({
   currentPmBreakMinutes,
   currentStartTime,
   currentEndTime,
-  venue,
   bookedCount,
   onClose,
   onSaved,
@@ -128,89 +124,39 @@ export default function RosterSettingsModal({
     setSaving(true);
 
     try {
-      // Same room clash check as when a session is scheduled (this session itself is left out).
-      if (timesChanged && venue) {
-        const { data: clashes, error: clashError } = await supabase
-          .from('training_events')
-          .select('id, start_time, end_time, courses(name)')
-          .eq('event_date', eventDate)
-          .eq('location', venue)
-          .neq('id', eventId)
-          .filter('start_time', 'lt', `${endTime}:00`)
-          .filter('end_time', 'gt', `${startTime}:00`);
-
-        if (clashError) throw clashError;
-
-        if (clashes && clashes.length > 0) {
-          const clash = clashes[0] as { start_time?: string | null; end_time?: string | null; courses?: { name?: string | null } | { name?: string | null }[] | null };
-          const clashCourse = Array.isArray(clash.courses) ? clash.courses[0]?.name : clash.courses?.name;
-          setErrorMessage(
-            `Room clash: ${venue} is already booked for ${clashCourse || 'another session'} (${String(clash.start_time || '').slice(0, 5)} - ${String(clash.end_time || '').slice(0, 5)}) that day. Choose different times.`
-          );
-          setSaving(false);
-          return;
-        }
-      }
-
-      const { data: overrides, error: overrideLookupError } = await supabase
-        .from('course_event_overrides')
-        .select('id')
-        .eq('course_id', courseId)
-        .eq('event_date', eventDate)
-        .order('id', { ascending: false })
-        .limit(1);
-
-      if (overrideLookupError) throw overrideLookupError;
-
-      const existingOverride = overrides?.[0];
-      if (parsedLimit === null) {
-        if (existingOverride?.id) {
-          const { error } = await supabase
-            .from('course_event_overrides')
-            .delete()
-            .eq('id', existingOverride.id);
-          if (error) throw error;
-        }
-      } else if (existingOverride?.id) {
-        const { error } = await supabase
-          .from('course_event_overrides')
-          .update({ max_attendees: parsedLimit })
-          .eq('id', existingOverride.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('course_event_overrides')
-          .insert([{
-            course_id: courseId,
-            event_date: eventDate,
-            max_attendees: parsedLimit,
-            reason: 'Set from booking roster',
-          }]);
-        if (error) throw error;
-      }
-
-      const cleanedMessage = message.trim();
-      const { error: eventUpdateError } = await supabase
-        .from('training_events')
-        .update({
-          notes: cleanedMessage || null,
-          am_break_minutes: parsedAmBreak,
-          pm_break_minutes: parsedPmBreak,
-          start_time: `${startTime}:00`,
-          end_time: `${endTime}:00`,
-        })
-        .eq('id', eventId);
-
-      if (eventUpdateError) throw eventUpdateError;
+      // Saved by the server (room clash check there too): a browser save with an
+      // out-of-date sign-in could be blocked without an error and change nothing.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      const response = await fetch('/api/booking-calendar/roster-settings', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({
+          eventId,
+          bookingLimit: parsedLimit,
+          message,
+          amBreakMinutes: parsedAmBreak,
+          pmBreakMinutes: parsedPmBreak,
+          startTime,
+          endTime,
+        }),
+      });
+      const result: { error?: string; message?: string; startTime?: string; endTime?: string } =
+        await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error || `Unable to save roster settings. (${response.status})`);
 
       onSaved({
         maxAttendees: parsedLimit ?? defaultCapacity,
         hasCapacityOverride: parsedLimit !== null,
-        message: cleanedMessage,
+        message: result.message ?? message.trim(),
         amBreakMinutes: parsedAmBreak,
         pmBreakMinutes: parsedPmBreak,
-        startTime: `${startTime}:00`,
-        endTime: `${endTime}:00`,
+        startTime: result.startTime || `${startTime}:00`,
+        endTime: result.endTime || `${endTime}:00`,
       });
     } catch (error: unknown) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to save roster settings.');

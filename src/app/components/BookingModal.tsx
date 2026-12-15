@@ -392,32 +392,41 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
   }
 
   async function fetchRosterSettings() {
-    const [{ data: overrides }, { data: eventSettings }] = await Promise.all([
-      supabase
-        .from('course_event_overrides')
-        .select('max_attendees')
-        .eq('course_id', event.course_id)
-        .eq('event_date', event.event_date)
-        .order('id', { ascending: false })
-        .limit(1),
-      supabase
-        .from('training_events')
-        .select('notes, am_break_minutes, pm_break_minutes, start_time, end_time')
-        .eq('id', event.id)
-        .maybeSingle(),
-    ]);
+    // Read by the server: the browser's own read can come back empty with an
+    // out-of-date sign-in, which showed the course default instead of the
+    // day's limit and old times.
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      const response = await fetch(`/api/booking-calendar/roster-settings?eventId=${encodeURIComponent(event.id)}`, {
+        credentials: 'include',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      });
+      if (!response.ok) return; // keep what's showing
+      const settings: {
+        capacityOverride?: number | null;
+        notes?: string | null;
+        amBreakMinutes?: number | null;
+        pmBreakMinutes?: number | null;
+        startTime?: string | null;
+        endTime?: string | null;
+      } = await response.json();
 
-    const overrideCapacity = overrides?.[0]?.max_attendees;
-    setRosterSettings({
-      maxAttendees: Number(overrideCapacity) || courseDefaultCapacity,
-      hasCapacityOverride: Number.isInteger(Number(overrideCapacity)),
-      message: String(eventSettings?.notes ?? event?.notes ?? '').trim(),
-      amBreakMinutes: Number(eventSettings?.am_break_minutes ?? event?.am_break_minutes) || 0,
-      pmBreakMinutes: Number(eventSettings?.pm_break_minutes ?? event?.pm_break_minutes) || 0,
-      startTime: String(eventSettings?.start_time ?? event?.start_time ?? ''),
-      endTime: String(eventSettings?.end_time ?? event?.end_time ?? ''),
-    });
+      const overrideCapacity = settings.capacityOverride;
+      setRosterSettings({
+        maxAttendees: Number(overrideCapacity) || courseDefaultCapacity,
+        hasCapacityOverride: overrideCapacity !== null && overrideCapacity !== undefined && Number.isInteger(Number(overrideCapacity)),
+        message: String(settings.notes ?? event?.notes ?? '').trim(),
+        amBreakMinutes: Number(settings.amBreakMinutes ?? event?.am_break_minutes) || 0,
+        pmBreakMinutes: Number(settings.pmBreakMinutes ?? event?.pm_break_minutes) || 0,
+        startTime: String(settings.startTime ?? event?.start_time ?? ''),
+        endTime: String(settings.endTime ?? event?.end_time ?? ''),
+      });
+    } catch (error) {
+      console.error('Failed to load roster settings:', error);
+    }
   }
+
 
   async function fetchRoster(options: { background?: boolean } = {}) {
     // Use the role-scoped server response so managers can see the full roster,
@@ -1083,7 +1092,6 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
       {showRosterSettings && canEditRoster && (
         <RosterSettingsModal
           eventId={event.id}
-          courseId={event.course_id}
           eventDate={event.event_date}
           courseName={event.courses?.name || event.course_name || 'Training'}
           defaultCapacity={courseDefaultCapacity}
@@ -1094,7 +1102,6 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
           currentPmBreakMinutes={rosterSettings.pmBreakMinutes}
           currentStartTime={rosterSettings.startTime}
           currentEndTime={rosterSettings.endTime}
-          venue={event.location ?? null}
           bookedCount={roster.length}
           onClose={() => setShowRosterSettings(false)}
           onSaved={(settings) => {

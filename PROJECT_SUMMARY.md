@@ -237,6 +237,7 @@ All routes are Next.js Route Handlers (server-side). Authentication is checked s
 | `/api/book-staff` | admin/scheduler/manager | Add staff to a booking (manager location-scoped) |
 | `/api/booking-calendar` | all roles | Fetch booking calendar events |
 | `/api/booking-calendar/summary` | all roles | Fetch calendar summary view |
+| `/api/booking-calendar/roster-settings` | all (GET) / admin, scheduler (PUT) | Roster ⚙ Settings: booking limit for the day, roster message, breaks, session times |
 | `/api/booking-calendar/schedule` | admin/scheduler | Schedule Session: course + room lists (GET), create session with room clash check (POST) |
 | `/api/booking-calendar/course-status` | admin, scheduler, manager | Each person's matrix status for a session's course (Add Staff labels), role-scoped |
 | `/api/courses/matrix-links` | admin | GET/PUT which matrix column(s) each calendar course counts for |
@@ -345,6 +346,11 @@ Always-on workspace constraints that apply to every agent invocation.
 
 - Schedulers saw empty **Course** and **Room** lists in Schedule Session. The pop-up read `courses`/`venues` with the browser client; when the browser's Supabase token is missing or stale, RLS returns no rows and no error (same cause as the matrix, see `/api/training-matrix`).
 - NEW `/api/booking-calendar/schedule` (admin, scheduler; service client): **GET** returns the course and room lists, **POST** creates the session with the same checks as before (finish after start, breaks fit, room clash on every day, Team Teach Level 2 also books the next day). `ScheduleModal.tsx` now uses it and shows a red message instead of empty lists if loading fails. Schedulers still cannot add courses or rooms (user's decision). No SQL.
+
+### Roster Settings load and save through the server (2026-12-15)
+
+- NEW `/api/booking-calendar/roster-settings`: **GET** `?eventId=` (all roles that open the booking pop-up) returns the day's booking limit (`course_event_overrides`, course + date), roster message, breaks and times; **PUT** (admin, scheduler) saves them with the same checks as before (limit ≥ 1 or blank, breaks 0-1440 and fit the session, finish after start, room clash when times change) and confirms the session row was really updated.
+- `RosterSettingsModal.tsx` and `BookingModal.fetchRosterSettings` use it instead of browser-client reads/writes, which a stale sign-in token made fail silently (looked saved, nothing changed). The modal's `courseId`/`venue` props were removed (the server reads them from the session). No SQL.
 
 ### Pop-ups scroll when zoomed in (2026-12-15)
 
