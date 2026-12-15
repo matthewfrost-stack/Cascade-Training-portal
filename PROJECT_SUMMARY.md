@@ -237,6 +237,8 @@ All routes are Next.js Route Handlers (server-side). Authentication is checked s
 | `/api/book-staff` | admin/scheduler/manager | Add staff to a booking (manager location-scoped) |
 | `/api/booking-calendar` | all roles | Fetch booking calendar events |
 | `/api/booking-calendar/summary` | all roles | Fetch calendar summary view |
+| `/api/booking-calendar/attendance` | admin, scheduler | Save present / minutes late / late reason / absence reason on a booking (Roster, Attendance Board, Intelligence Hub) |
+| `/api/booking-calendar/checklist` | admin, scheduler | Session checklist: load + sync with template (GET), tick / untick / invoice number (POST) |
 | `/api/booking-calendar/cancel-event` | admin, scheduler | ❌ Cancel Event: removes the session + bookings (copy kept in deleted_items), then emails those booked |
 | `/api/booking-calendar/roster-settings` | all (GET) / admin, scheduler (PUT) | Roster ⚙ Settings: booking limit for the day, roster message, breaks, session times |
 | `/api/booking-calendar/schedule` | admin/scheduler | Schedule Session: course + room lists (GET), create session with room clash check (POST) |
@@ -347,6 +349,12 @@ Always-on workspace constraints that apply to every agent invocation.
 
 - Schedulers saw empty **Course** and **Room** lists in Schedule Session. The pop-up read `courses`/`venues` with the browser client; when the browser's Supabase token is missing or stale, RLS returns no rows and no error (same cause as the matrix, see `/api/training-matrix`).
 - NEW `/api/booking-calendar/schedule` (admin, scheduler; service client): **GET** returns the course and room lists, **POST** creates the session with the same checks as before (finish after start, breaks fit, room clash on every day, Team Teach Level 2 also books the next day). `ScheduleModal.tsx` now uses it and shows a red message instead of empty lists if loading fails. Schedulers still cannot add courses or rooms (user's decision). No SQL.
+
+### Attendance and session checklist save through the server (2026-12-15)
+
+- NEW `/api/booking-calendar/attendance` (PATCH, admin + scheduler = `ATTENDANCE.canMark`): `{ bookingId, updates }`, only `attended_at`, `minutes_late` (0-1440), `late_reason`, `absence_reason`; confirms the booking was updated. NEW `src/lib/saveAttendance.ts` (`saveAttendance()` → null or the error message) used by the booking pop-up's Roster (`BookingModal.updateBooking`), the Attendance Board and the Intelligence Hub reason pop-ups (`analytics/page.tsx saveReason`). Same instant on-screen update and undo-on-failure as before; the alert now says why it failed.
+- NEW `/api/booking-calendar/checklist` (admin, scheduler): **GET** `?sessionId=` creates/syncs the session's checklist with Admin's template (adds missing items, matches order) and returns items, ticks and invoice item names; **POST** `{ sessionId, itemId, action: complete|uncomplete|invoice, value? }` (item must belong to the session; who ticked it is the signed-in user, looked up on the server). `BookingChecklistModal.tsx` uses it; its `userName`/`userId` props are now unused (optional).
+- Reason: browser-client writes with a stale sign-in token are blocked by RLS without an error. No SQL. Went straight to main at the user's request (built with `npm run build`, not tested on dev first).
 
 ### Cancel Event through the server, emails only after it's gone (2026-12-15)
 

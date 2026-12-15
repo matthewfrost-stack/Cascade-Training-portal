@@ -9,6 +9,7 @@ import type { User } from '@supabase/supabase-js';
 import { bookingHours, formatHours } from '@/lib/trainingHours';
 import { useCurrentUserProfile } from '@/lib/useCurrentUserProfile';
 import { hasPermission } from '@/lib/permissions';
+import { saveAttendance } from '@/lib/saveAttendance';
 import { reasonOptions, useAttendanceReasons, type ReasonKind } from '@/lib/attendanceReasons';
 
 interface AnalyticsBooking {
@@ -505,8 +506,9 @@ export default function AnalyticsDashboard() {
     setSavingReason(bookingId);
     setReasonNotice('');
     try {
-      const { error } = await supabase.from('bookings').update({ [column]: newValue }).eq('id', bookingId);
-      if (error) throw error;
+      // Saved by the server so a stale browser sign-in can't silently drop it.
+      const saveError = await saveAttendance(bookingId, { [column]: newValue });
+      if (saveError) throw new Error(saveError);
       setData((rows) => rows.map((row) => (row.id === bookingId ? { ...row, [column]: newValue } : row)));
       setReasonNotice(`Saved – ${name} moved to “${value || 'Not specified'}”.`);
     } catch (err) {
