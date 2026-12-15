@@ -350,6 +350,12 @@ Always-on workspace constraints that apply to every agent invocation.
 
 ## 11. Current Development Status
 
+### Change your own password on My Profile (2026-12-15)
+
+- **My Profile** (`/profile`, every role) has a **Change password** section under the details form, with its own button: current password, new password, confirm. At least 8 characters, must match, must differ from the current one. Green message on success; you stay signed in.
+- `/api/auth/change-password` now **checks the current password** first (it didn't before): it looks up the login email (`auth.admin.getUserById`) and calls `signInWithPassword` on a throwaway client that keeps no session (it is never signed out: a global sign-out would end the user's real sessions). Wrong password → "Your current password is incorrect."; Supabase rate limit → "Too many attempts". Auth uses `requireRole`, so a stale browser token falls back to cookies.
+- No SQL, no emails. `ChangePasswordModal.tsx` / `ProfileDropdown.tsx` are old and unused (not imported anywhere). Live and dev share logins: changing a password on dev changes it on live.
+
 ### Edit session times after booking (2026-12-15)
 
 - **Roster → ⚙ Settings** (admin, scheduler) now has **Session times** (Start / Finish) above the booking limit. Saves `training_events.start_time/end_time` (RLS already lets schedulers/admins write; no SQL). Checks: both times needed, finish after start, breaks fit in the new length, and the same room clash check as Schedule (same date + venue, this session left out) — a clash blocks the save.

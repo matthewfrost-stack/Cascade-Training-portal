@@ -39,6 +39,13 @@ export default function ProfilePage() {
   const [email, setEmail] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [avatarPath, setAvatarPath] = useState<string | null>(null);
+  // Change password (separate from the profile details form).
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
   const { profile, isAuthenticated, loading, refreshProfile } =
     useCurrentUserProfile();
 
@@ -162,6 +169,61 @@ export default function ProfilePage() {
     }
   };
 
+  const handlePasswordChange = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPasswordError(null);
+    setPasswordMessage(null);
+
+    if (newPassword.length < 8) {
+      setPasswordError("Your new password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("The new passwords don't match.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError("Your new password must be different from your current one.");
+      return;
+    }
+
+    try {
+      setChangingPassword(true);
+
+      // Send the token if the browser has one; the server falls back to the
+      // sign-in cookies when it's missing or out of date.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+
+      const response = await fetch("/api/auth/change-password", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+
+      const result: { error?: string } = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result?.error || `Unable to change your password. (${response.status})`);
+      }
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordMessage("Password changed. Use your new password next time you sign in.");
+    } catch (changeError: unknown) {
+      setPasswordError(getErrorMessage(changeError, "Unable to change your password."));
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
+  const passwordInputClass =
+    "w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-black outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-200 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:ring-blue-900";
+
   if (loading) {
     return (
       <main className="min-h-screen bg-slate-100 px-4 pb-10 pt-24 text-slate-900 transition-colors dark:bg-[#0f172a] dark:text-white">
@@ -188,7 +250,7 @@ export default function ProfilePage() {
               Update your details
             </h1>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-              Change your name, contact details, and profile picture.
+              Change your name, contact details, profile picture and password.
             </p>
           </div>
 
@@ -304,6 +366,82 @@ export default function ProfilePage() {
               </UniformButton>
               <UniformButton type="submit" disabled={saving || uploading}>
                 {saving ? "Saving..." : "Save profile"}
+              </UniformButton>
+            </div>
+          </form>
+
+          <form
+            onSubmit={handlePasswordChange}
+            className="space-y-5 border-t border-slate-200 p-6 dark:border-slate-800 sm:p-8"
+          >
+            <div>
+              <h2 className="text-xl font-black tracking-tight">Change password</h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                Enter your current password, then your new one twice. At least 8 characters.
+              </p>
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <label className="block sm:col-span-2">
+                <span className="mb-2 block text-sm font-bold text-slate-700 dark:text-slate-200">
+                  Current password
+                </span>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  className={passwordInputClass}
+                  required
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-2 block text-sm font-bold text-slate-700 dark:text-slate-200">
+                  New password
+                </span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  className={passwordInputClass}
+                  required
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-2 block text-sm font-bold text-slate-700 dark:text-slate-200">
+                  Confirm new password
+                </span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  className={passwordInputClass}
+                  required
+                />
+              </label>
+            </div>
+
+            {passwordMessage ? (
+              <p className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                {passwordMessage}
+              </p>
+            ) : null}
+
+            {passwordError ? (
+              <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300" role="alert">
+                {passwordError}
+              </p>
+            ) : null}
+
+            <div className="flex justify-end">
+              <UniformButton type="submit" disabled={changingPassword}>
+                {changingPassword ? "Changing..." : "Change password"}
               </UniformButton>
             </div>
           </form>
