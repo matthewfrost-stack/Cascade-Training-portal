@@ -340,6 +340,11 @@ Always-on workspace constraints that apply to every agent invocation.
 
 ## 11. Current Development Status
 
+### Pop-ups scroll when zoomed in (2026-12-15)
+
+- Reported on a zoomed-in Chromebook: a pop-up taller than the screen had its top (and close button) pushed off the top edge with no way to scroll up. Cause: every overlay was `fixed inset-0 flex items-center` with no scrolling.
+- Fix on all 27 overlays (18 files): `items-center` → `items-center-safe` (CSS `align-items: safe center`: centred when it fits, starts at the top when it doesn't) plus `overflow-y-auto` on the overlay. **New pop-ups should use the same two classes.** Side menu drawer and Attendance Board TV mode already scrolled; unchanged.
+
 ### Unused code removed (2026-12-15)
 
 - Nothing imported or called these, so they were deleted (no change to what anyone sees). **Components:** `ChangePasswordModal`, `ProfileDropdown` (old header menu, replaced by `FixedHeader`), `CourseOverrideModal`, `ExportRosterButton`, `HomeButton`, `RosterModal`, `SendEmailModal`, `TroubleshootingChecklist`. **API routes:** `/api/debug-profiles`, `/api/debug-email-config`, `/api/force-delete-profile`, `/api/cleanup-orphaned-profiles`, `/api/send-password-reset` (Admin reset uses `/api/admin/reset-user-password`), `/api/send-course-notification`, `/api/staff/by-location`, `/api/courses/by-location`, `/api/courses/locations`, `/api/training-matrix/records` (matrix loading moved to `/api/training-matrix` in 8a30552).

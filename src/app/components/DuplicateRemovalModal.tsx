@@ -419,7 +419,7 @@ export default function DuplicateRemovalModal({ onClose }: { onClose: () => void
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center-safe overflow-y-auto justify-center z-50 p-4">
       <div
         style={{
           backgroundColor: isDark ? '#1e293b' : '#ffffff',

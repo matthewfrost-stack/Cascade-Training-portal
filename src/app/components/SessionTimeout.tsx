@@ -202,7 +202,7 @@ export default function SessionTimeout() {
   if (!showWarning) return null;
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60">
+    <div className="fixed inset-0 z-[9999] flex items-center-safe overflow-y-auto justify-center bg-black/60">
       <div className="mx-4 w-full max-w-sm rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800">
         <h2 className="mb-2 text-lg font-semibold text-gray-900 dark:text-white">
           Session Expiring

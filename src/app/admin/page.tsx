@@ -314,7 +314,7 @@ export default function AdminPage() {
       {isAdmin && showChecklistTemplateModal && <ChecklistTemplateModal onClose={() => setShowChecklistTemplateModal(false)} />}
       {isAdmin && showReasonsModal && <AttendanceReasonsModal onClose={() => setShowReasonsModal(false)} />}
       {isAdmin && showStaffModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center-safe overflow-y-auto justify-center z-50">
           <div className={`max-w-2xl w-full max-h-[90vh] overflow-y-auto rounded-lg ${isDark ? 'bg-gray-800' : 'bg-white'}`}>
             <AddStaffModal
               onClose={() => setShowStaffModal(false)}
@@ -326,14 +326,14 @@ export default function AdminPage() {
         </div>
       )}
       {isAdmin && showDuplicateModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center-safe overflow-y-auto justify-center z-50">
           <div className={`max-w-2xl w-full max-h-[90vh] overflow-y-auto rounded-lg ${isDark ? 'bg-gray-800' : 'bg-white'}`}>
             <DuplicateRemovalModal onClose={() => setShowDuplicateModal(false)} />
           </div>
         </div>
       )}
       {isAdmin && showMatrixSyncModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center-safe overflow-y-auto justify-center z-50">
           <MatrixSyncModal onClose={() => setShowMatrixSyncModal(false)} />
         </div>
       )}

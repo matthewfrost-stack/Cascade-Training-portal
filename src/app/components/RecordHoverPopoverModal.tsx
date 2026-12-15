@@ -175,7 +175,7 @@ export function RecordDetailModal({
   );
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-center justify-center overflow-y-auto p-2 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200 sm:p-4">
+    <div className="fixed inset-0 z-[10000] flex items-center-safe justify-center overflow-y-auto p-2 bg-slate-950/70 backdrop-blur-md animate-in fade-in duration-200 sm:p-4">
       <div
         className={`w-full max-w-3xl rounded-2xl border shadow-2xl flex min-h-0 flex-col max-h-[calc(100dvh-1rem)] overflow-hidden sm:rounded-3xl sm:max-h-[85vh] ${
           isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'

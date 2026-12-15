@@ -131,7 +131,7 @@ export function GroupManagerModal({ initialType = 'staff', editKey = null, onClo
   const rowHover = isDark ? 'hover:bg-gray-800/60' : 'hover:bg-slate-50';
 
   return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center ${isDark ? 'bg-black/60' : 'bg-black/40'}`} onClick={onClose}>
+    <div className={`fixed inset-0 z-50 flex items-center-safe overflow-y-auto justify-center ${isDark ? 'bg-black/60' : 'bg-black/40'}`} onClick={onClose}>
       <div className={`rounded-2xl border shadow-2xl w-[440px] max-w-[92vw] p-6 ${panel}`} onClick={e => e.stopPropagation()}>
         <h3 className="text-base font-black tracking-tight mb-4">{selectedKey ? 'Edit Group' : 'Create Group'}</h3>
 

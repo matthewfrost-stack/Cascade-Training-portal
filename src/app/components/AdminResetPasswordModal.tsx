@@ -75,7 +75,7 @@ export default function AdminResetPasswordModal({
   };
 
   return (
-    <div className={`fixed inset-0 flex items-center justify-center z-50`} onClick={onClose}>
+    <div className={`fixed inset-0 flex items-center-safe overflow-y-auto justify-center z-50`} onClick={onClose}>
       <div
         className={`rounded-lg p-6 max-w-md w-full mx-4 ${
           isDark ? 'bg-slate-800' : 'bg-white'
