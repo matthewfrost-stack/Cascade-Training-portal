@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, format } from 'date-fns';
 import MainHeader from '@/app/components/MainHeader';
-import { supabase } from '@/lib/supabase';
 import { hasPermission } from '@/lib/permissions';
+import { saveAttendance, type AttendanceUpdates } from '@/lib/saveAttendance';
 import { isAutoLateLabel, reasonOptions, useAttendanceReasons } from '@/lib/attendanceReasons';
 import { useCurrentUserProfile } from '@/lib/useCurrentUserProfile';
 
@@ -219,19 +219,17 @@ export default function AttendanceBoardPage() {
 
     patch(updates);
     pendingSaves.current += 1;
-    let failed: unknown = null;
+    let failed: string | null = null;
     try {
-      const { error: saveError } = await supabase.from('bookings').update(updates).eq('id', bookingId);
-      failed = saveError;
-    } catch (err) {
-      failed = err;
+      // Saved by the server so a stale browser sign-in can't silently drop it.
+      failed = await saveAttendance(bookingId, updates as AttendanceUpdates);
     } finally {
       pendingSaves.current -= 1;
     }
     if (failed) {
       console.error('Attendance board save failed:', failed);
       patch(undo);
-      alert('Failed to save attendance. Please try again.');
+      alert(`Failed to save attendance: ${failed}`);
     }
   };
 

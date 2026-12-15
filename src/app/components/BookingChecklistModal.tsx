@@ -6,13 +6,6 @@ import UniformButton from './UniformButton';
 import Icon from './Icon';
 import { debugLog } from '@/lib/debug';
 
-type TemplateItem = {
-  id: string;
-  item_name: string;
-  item_order: number;
-  is_active: boolean;
-  is_invoice_number: boolean;
-};
 type ChecklistItem = { id: string; booking_id?: string; item_name: string; item_order: number };
 type ChecklistCompletion = {
   checklist_item_id: string;
@@ -22,18 +15,23 @@ type ChecklistCompletion = {
   completed_at?: string;
 };
 
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export default function BookingChecklistModal({ 
   bookingId, 
   onClose,
   userRole,
-  userName,
-  userId
 }: { 
   bookingId: string;
   onClose: () => void;
   userRole: string;
-  userName: string;
-  userId: string;
+  /** Not used: the server records who ticked an item. */
+  userName?: string;
+  userId?: string;
 }) {
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [completions, setCompletions] = useState<Record<string, ChecklistCompletion>>({});
@@ -62,151 +60,62 @@ export default function BookingChecklistModal({
     }
   }
 
+  // Loaded (and kept in line with Admin's template) by the server, which also
+  // does every save: the browser's own reads/writes can fail silently when its
+  // sign-in token is out of date.
   const fetchChecklist = useCallback(async () => {
     try {
       setError(null);
-      debugLog('Fetching checklist for booking:', bookingId);
-
-      const { data: templateItemsRaw, error: templateError } = await supabase
-        .from('booking_checklist_template_items')
-        .select('id, item_name, item_order, is_active, is_invoice_number')
-        .eq('is_active', true)
-        .order('item_order');
-
-      if (templateError) {
-        console.error('Error fetching checklist template:', templateError);
-        setError(`Failed to fetch checklist template: ${templateError.message}`);
+      debugLog('Fetching checklist for session:', bookingId);
+      const response = await fetch(`/api/booking-calendar/checklist?sessionId=${encodeURIComponent(bookingId)}`, {
+        credentials: 'include',
+        headers: await authHeaders(),
+      });
+      const result: {
+        error?: string;
+        items?: ChecklistItem[];
+        completions?: ChecklistCompletion[];
+        invoiceItemNames?: string[];
+      } = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(result?.error || `Failed to load the checklist. (${response.status})`);
         return;
       }
 
-      const templateItems = ((templateItemsRaw as TemplateItem[]) || []).filter((t) => t.item_name);
-      const templateNames = templateItems.map((t) => t.item_name);
-      const templateOrderByName = new Map<string, number>(
-        templateItems.map((t) => [t.item_name, typeof t.item_order === 'number' ? t.item_order : 0])
-      );
-      const invoiceNameSet = new Set<string>(templateItems.filter((t) => t.is_invoice_number).map((t) => t.item_name));
-      setInvoiceItemNames(invoiceNameSet.size > 0 ? invoiceNameSet : new Set(['Invoice Number']));
-      
-      // Fetch or create checklist items
-      const { data: allExistingItems, error: fetchError } = await supabase
-        .from('booking_checklists')
-        .select('*')
-        .eq('booking_id', bookingId)
-        .order('item_order');
-
-      if (fetchError) {
-        console.error('Error fetching existing items:', fetchError);
-        setError(`Failed to fetch checklist items: ${fetchError.message}`);
-        return;
-      }
-      debugLog('Existing items:', allExistingItems);
-
-      const existingItems = (Array.isArray(allExistingItems) ? allExistingItems : []) as ChecklistItem[];
-
-      if (templateItems.length === 0) {
-        setError('Checklist template is empty. Add items in Admin → Checklist Template.');
-        return;
-      }
-
-      let finalChecklistItems: ChecklistItem[] = [];
-      if (existingItems.length === 0) {
-        debugLog('Creating new checklist items from template...');
-        const itemsToInsert = templateItems.map((t) => ({
-          booking_id: bookingId,
-          item_name: t.item_name,
-          item_order: t.item_order,
-        }));
-
-        const { data: newItems, error: insertError } = await supabase.from('booking_checklists').insert(itemsToInsert).select();
-        if (insertError) {
-          console.error('Error inserting items:', insertError);
-          setError(`Failed to create checklist items: ${insertError.message}`);
-          return;
-        }
-        debugLog('New items created:', newItems);
-        finalChecklistItems = ((newItems || []) as ChecklistItem[]).sort((a, b) => (a.item_order || 0) - (b.item_order || 0));
-        setChecklist(finalChecklistItems);
-      } else {
-        const existingNameSet = new Set(existingItems.map((i) => i.item_name).filter(Boolean));
-        const missingTemplateItems = templateItems.filter((t) => !existingNameSet.has(t.item_name));
-
-        if (missingTemplateItems.length > 0) {
-          debugLog('Adding missing checklist items from template:', missingTemplateItems.map((t) => t.item_name));
-          const itemsToInsert = missingTemplateItems.map((t) => ({
-            booking_id: bookingId,
-            item_name: t.item_name,
-            item_order: t.item_order,
-          }));
-          const { error: addMissingError } = await supabase.from('booking_checklists').insert(itemsToInsert);
-          if (addMissingError) {
-            console.error('Error inserting missing items:', addMissingError);
-            setError(`Failed to sync checklist items: ${addMissingError.message}`);
-            return;
-          }
-        }
-
-        const visibleExisting = existingItems.filter((i) => templateNames.includes(i.item_name));
-
-        // Ensure the per-booking orders stay aligned with the template order
-        const updates: Array<{ id: string; item_order: number }> = [];
-        for (const row of visibleExisting) {
-          const desired = templateOrderByName.get(row.item_name);
-          if (typeof desired === 'number' && row.item_order !== desired) {
-            updates.push({ id: row.id, item_order: desired });
-          }
-        }
-        for (const u of updates) {
-          await supabase.from('booking_checklists').update({ item_order: u.item_order }).eq('id', u.id);
-        }
-
-        // Re-fetch to ensure we display the synced set, in template order
-        const { data: refreshedItems, error: refreshError } = await supabase
-          .from('booking_checklists')
-          .select('*')
-          .eq('booking_id', bookingId)
-          .in('item_name', templateNames)
-          .order('item_order');
-        if (refreshError) {
-          console.error('Error refreshing synced items:', refreshError);
-          setError(`Failed to refresh checklist items: ${refreshError.message}`);
-          return;
-        }
-        finalChecklistItems = (refreshedItems || []) as ChecklistItem[];
-        setChecklist(finalChecklistItems);
-      }
-
-      // Fetch completions
-      const { data: completionData, error: completionError } = await supabase
-        .from('checklist_completions')
-        .select('*')
-        .eq('booking_id', bookingId);
-
-      if (completionError) {
-        console.error('Error fetching completions:', completionError);
-        setError(`Failed to fetch completions: ${completionError.message}`);
-        return;
-      }
-      debugLog('Completions data:', completionData);
+      const items = result.items || [];
+      const invoiceNameSet = new Set<string>(result.invoiceItemNames || ['Invoice Number']);
+      setInvoiceItemNames(invoiceNameSet);
+      setChecklist(items);
 
       const completionMap: Record<string, ChecklistCompletion> = {};
-      completionData?.forEach(comp => {
+      (result.completions || []).forEach((comp) => {
         completionMap[comp.checklist_item_id] = comp;
       });
       setCompletions(completionMap);
 
-      // Set invoice number if it exists
-      const invoiceItem = completionData?.find(comp => {
-        const item = finalChecklistItems.find((i) => i.id === comp.checklist_item_id);
+      const invoiceCompletion = (result.completions || []).find((comp) => {
+        const item = items.find((i) => i.id === comp.checklist_item_id);
         return item?.item_name && invoiceNameSet.has(item.item_name);
       });
-      if (invoiceItem?.value) {
-        setInvoiceNumber(invoiceItem.value);
-      }
+      if (invoiceCompletion?.value) setInvoiceNumber(invoiceCompletion.value);
     } catch (error: unknown) {
       console.error('Error in fetchChecklist:', error);
       setError(error instanceof Error ? error.message : 'An unexpected error occurred');
     }
   }, [bookingId]);
+
+  const saveItem = async (itemId: string, action: 'complete' | 'uncomplete' | 'invoice', value?: string) => {
+    const response = await fetch('/api/booking-calendar/checklist', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+      body: JSON.stringify({ sessionId: bookingId, itemId, action, value }),
+    });
+    if (!response.ok) {
+      const result: { error?: string } = await response.json().catch(() => ({}));
+      throw new Error(result?.error || `Failed to update checklist (${response.status})`);
+    }
+  };
 
   useEffect(() => {
     checkTheme();
@@ -223,30 +132,11 @@ export default function BookingChecklistModal({
 
     setLoading(true);
     try {
-      if (isCompleting) {
-        // Mark as complete
-        const { error } = await supabase
-          .from('checklist_completions')
-          .insert([{
-            booking_id: bookingId,
-            checklist_item_id: itemId,
-            completed_by: userId,
-            completed_by_name: userName,
-            completed_at: new Date().toISOString(),
-            value: invoiceItemNames.has(itemName) ? invoiceNumber : null
-          }]);
-
-        if (error) throw error;
-      } else {
-        // Mark as incomplete (delete the completion record)
-        const { error } = await supabase
-          .from('checklist_completions')
-          .delete()
-          .eq('booking_id', bookingId)
-          .eq('checklist_item_id', itemId);
-
-        if (error) throw error;
-      }
+      await saveItem(
+        itemId,
+        isCompleting ? 'complete' : 'uncomplete',
+        isCompleting && invoiceItemNames.has(itemName) ? invoiceNumber : undefined,
+      );
 
       await fetchChecklist();
     } catch (error: unknown) {
@@ -267,32 +157,7 @@ export default function BookingChecklistModal({
       const invoiceItem = checklist.find(item => invoiceItemNames.has(item.item_name));
       if (!invoiceItem) return;
 
-      const isCompleted = !!completions[invoiceItem.id];
-
-      if (isCompleted) {
-        // Update existing completion with new invoice number
-        const { error } = await supabase
-          .from('checklist_completions')
-          .update({ value: newValue })
-          .eq('booking_id', bookingId)
-          .eq('checklist_item_id', invoiceItem.id);
-
-        if (error) throw error;
-      } else {
-        // Create completion with invoice number
-        const { error } = await supabase
-          .from('checklist_completions')
-          .insert([{
-            booking_id: bookingId,
-            checklist_item_id: invoiceItem.id,
-            completed_by: userId,
-            completed_by_name: userName,
-            completed_at: new Date().toISOString(),
-            value: newValue
-          }]);
-
-        if (error) throw error;
-      }
+      await saveItem(invoiceItem.id, 'invoice', newValue);
 
       await fetchChecklist();
     } catch (error: unknown) {

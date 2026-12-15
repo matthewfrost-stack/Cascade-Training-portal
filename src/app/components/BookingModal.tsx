@@ -9,6 +9,7 @@ import { getEmailTestHeaders } from '@/lib/emailTestMode';
 import { useCurrentUserProfile } from '@/lib/useCurrentUserProfile';
 import UniformButton from './UniformButton';
 import RosterSettingsModal from './RosterSettingsModal';
+import { saveAttendance, type AttendanceUpdates } from '@/lib/saveAttendance';
 import { calculatePaidMinutes, formatDuration } from '@/lib/trainingEventTime';
 
 interface BookingEvent {
@@ -580,11 +581,10 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
     )));
 
     pendingSavesRef.current += 1;
-    let error: unknown = null;
+    let error: string | null = null;
     try {
-      ({ error } = await supabase.from('bookings').update(updates).eq('id', id));
-    } catch (err) {
-      error = err;
+      // Saved by the server so a stale browser sign-in can't silently drop it.
+      error = await saveAttendance(id, updates as AttendanceUpdates);
     } finally {
       pendingSavesRef.current -= 1;
     }
@@ -593,7 +593,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
       setRoster((currentRoster) => currentRoster.map((row) => (
         row.id === id ? { ...row, ...previousValues } : row
       )));
-      alert('Failed to save attendance. Please try again.');
+      alert(`Failed to save attendance: ${error}`);
       return;
     }
 
