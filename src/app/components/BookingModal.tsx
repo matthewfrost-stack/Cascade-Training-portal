@@ -9,7 +9,7 @@ import { getEmailTestHeaders } from '@/lib/emailTestMode';
 import { useCurrentUserProfile } from '@/lib/useCurrentUserProfile';
 import UniformButton from './UniformButton';
 import RosterSettingsModal from './RosterSettingsModal';
-import { calculatePaidMinutes, calculateScheduledMinutes, formatDuration } from '@/lib/trainingEventTime';
+import { calculatePaidMinutes, formatDuration } from '@/lib/trainingEventTime';
 
 interface BookingEvent {
   id: string;
@@ -111,6 +111,8 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
     message: String(event?.notes || '').trim(),
     amBreakMinutes: Number(event?.am_break_minutes) || 0,
     pmBreakMinutes: Number(event?.pm_break_minutes) || 0,
+    startTime: String(event?.start_time || ''),
+    endTime: String(event?.end_time || ''),
   });
   const [showRosterSettings, setShowRosterSettings] = useState(false);
 
@@ -138,20 +140,19 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
     `"${String(value ?? '').replace(/"/g, '""')}"`;
 
   const eventTimeRange = (() => {
-    const start = formatEventTime(event?.start_time);
-    const end = formatEventTime(event?.end_time);
+    const start = formatEventTime(rosterSettings.startTime);
+    const end = formatEventTime(rosterSettings.endTime);
     if (!start && !end) return '';
     if (start && end) return `${start} - ${end}`;
     return start || end;
   })();
 
   const paidMinutes = calculatePaidMinutes(
-    event?.start_time,
-    event?.end_time,
+    rosterSettings.startTime,
+    rosterSettings.endTime,
     rosterSettings.amBreakMinutes,
     rosterSettings.pmBreakMinutes,
   );
-  const scheduledMinutes = calculateScheduledMinutes(event?.start_time, event?.end_time);
 
   const isPastEvent = (() => {
     if (!event?.event_date) return false;
@@ -401,7 +402,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
         .limit(1),
       supabase
         .from('training_events')
-        .select('notes, am_break_minutes, pm_break_minutes')
+        .select('notes, am_break_minutes, pm_break_minutes, start_time, end_time')
         .eq('id', event.id)
         .maybeSingle(),
     ]);
@@ -413,6 +414,8 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
       message: String(eventSettings?.notes ?? event?.notes ?? '').trim(),
       amBreakMinutes: Number(eventSettings?.am_break_minutes ?? event?.am_break_minutes) || 0,
       pmBreakMinutes: Number(eventSettings?.pm_break_minutes ?? event?.pm_break_minutes) || 0,
+      startTime: String(eventSettings?.start_time ?? event?.start_time ?? ''),
+      endTime: String(eventSettings?.end_time ?? event?.end_time ?? ''),
     });
   }
 
@@ -955,7 +958,7 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
                       size="sm"
                       onClick={() => setShowRosterSettings(true)}
                       className="px-3"
-                      title="Limit bookings or add a roster message"
+                      title="Change the session times, limit bookings or add a roster message"
                     >
                       ⚙ Settings
                     </UniformButton>
@@ -1089,7 +1092,10 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
           currentMessage={rosterSettings.message}
           currentAmBreakMinutes={rosterSettings.amBreakMinutes}
           currentPmBreakMinutes={rosterSettings.pmBreakMinutes}
-          maxBreakMinutes={scheduledMinutes ?? 1440}
+          currentStartTime={rosterSettings.startTime}
+          currentEndTime={rosterSettings.endTime}
+          venue={event.location ?? null}
+          bookedCount={roster.length}
           onClose={() => setShowRosterSettings(false)}
           onSaved={(settings) => {
             setRosterSettings({
@@ -1098,6 +1104,8 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
               message: settings.message,
               amBreakMinutes: settings.amBreakMinutes,
               pmBreakMinutes: settings.pmBreakMinutes,
+              startTime: settings.startTime,
+              endTime: settings.endTime,
             });
             setShowRosterSettings(false);
             onRefresh();
