@@ -7,6 +7,12 @@ import Icon from './Icon';
 type ScheduleCourse = { id: string; name: string };
 type ScheduleVenue = { id: string; name: string };
 
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export default function ScheduleModal({
   onClose,
   onRefresh,
@@ -19,6 +25,8 @@ export default function ScheduleModal({
   const [courses, setCourses] = useState<ScheduleCourse[]>([]);
   const [venues, setVenues] = useState<ScheduleVenue[]>([]);
   const [loading, setLoading] = useState(false);
+  // Shown instead of empty lists when the Course/Room lists can't be loaded.
+  const [listError, setListError] = useState<string | null>(null);
   const [isDark, setIsDark] = useState(true);
   
   const [formData, setFormData] = useState({
@@ -34,13 +42,22 @@ export default function ScheduleModal({
 
   useEffect(() => {
     checkTheme();
+    // Loaded by the server: reading them from the browser came back empty
+    // for schedulers whenever the browser's sign-in token was out of date.
     async function fetchData() {
-      const [coursesRes, venuesRes] = await Promise.all([
-        supabase.from('courses').select('id, name').order('name'),
-        supabase.from('venues').select('*').order('name')
-      ]);
-      setCourses(coursesRes.data || []);
-      setVenues(venuesRes.data || []);
+      try {
+        const response = await fetch('/api/booking-calendar/schedule', {
+          credentials: 'include',
+          headers: await authHeaders(),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result?.error || `Could not load the course and room lists. (${response.status})`);
+        setCourses(result.courses || []);
+        setVenues(result.venues || []);
+        setListError(null);
+      } catch (error) {
+        setListError(error instanceof Error ? error.message : 'Could not load the course and room lists.');
+      }
     }
     fetchData();
   }, []);
@@ -63,12 +80,6 @@ export default function ScheduleModal({
     }
   }
 
-  const getNextDate = (dateValue: string): string => {
-    const base = new Date(`${dateValue}T00:00:00Z`);
-    base.setUTCDate(base.getUTCDate() + 1);
-    return base.toISOString().split('T')[0];
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -90,50 +101,27 @@ export default function ScheduleModal({
       return;
     }
 
-    const selectedCourse = courses.find(c => c.id === formData.course_id);
-    const isTeamTeachLevel2 = String(selectedCourse?.name || '').trim().toLowerCase() === 'team teach level 2';
-    const eventDates = isTeamTeachLevel2
-      ? [formData.event_date, getNextDate(formData.event_date)]
-      : [formData.event_date];
-
-    for (const eventDate of eventDates) {
-      const { data: conflicts } = await supabase
-        .from('training_events')
-        .select('*, courses(name)')
-        .eq('event_date', eventDate)
-        .eq('location', formData.location)
-        .filter('start_time', 'lt', `${formData.end_time}:00`)
-        .filter('end_time', 'gt', `${formData.start_time}:00`);
-
-      if (conflicts && conflicts.length > 0) {
-        alert(
-          `⚠️ VENUE CONFLICT (${new Date(`${eventDate}T00:00:00`).toLocaleDateString('en-GB')}): This room is already booked for ${conflicts[0].courses?.name}`
-        );
-        setLoading(false);
-        return;
+    // Saved by the server (same room clash check, Team Teach Level 2 = two days).
+    try {
+      const response = await fetch('/api/booking-calendar/schedule', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+        body: JSON.stringify({
+          ...formData,
+          am_break_minutes: amBreakMinutes,
+          pm_break_minutes: pmBreakMinutes,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok) {
+        onRefresh();
+        onClose();
+      } else {
+        alert(result?.error || 'Failed to create event');
       }
-    }
-
-    const eventsToInsert = eventDates.map((eventDate) => ({
-      ...formData,
-      event_date: eventDate,
-      start_time: `${formData.start_time}:00`,
-      end_time: `${formData.end_time}:00`,
-      am_break_minutes: amBreakMinutes,
-      pm_break_minutes: pmBreakMinutes,
-      notes: formData.notes?.trim() || null,
-    }));
-
-    const { data: insertedEvents, error } = await supabase
-      .from('training_events')
-      .insert(eventsToInsert)
-      .select('id');
-
-    if (!error && insertedEvents && insertedEvents.length > 0) {
-      onRefresh();
-      onClose();
-    } else {
-      alert(error?.message || 'Failed to create event');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Failed to create event');
     }
     setLoading(false);
   };
@@ -150,6 +138,11 @@ export default function ScheduleModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 sm:p-8 space-y-6">
+          {listError && (
+            <p className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs font-bold text-red-500" role="alert">
+              {listError} Please close this and try again, or sign out and back in.
+            </p>
+          )}
           <div>
             <label style={{ color: isDark ? '#94a3b8' : '#64748b' }} className="block text-[10px] font-black uppercase mb-2">Select Course</label>
             <select 
