@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '@/lib/supabase';
 import UniformButton from './UniformButton';
 import Icon from './Icon';
-import { formatDuration } from '@/lib/trainingEventTime';
+import { formatDuration, timeToMinutes } from '@/lib/trainingEventTime';
 
 interface RosterSettingsModalProps {
   eventId: string;
@@ -17,7 +17,10 @@ interface RosterSettingsModalProps {
   currentMessage: string;
   currentAmBreakMinutes: number;
   currentPmBreakMinutes: number;
-  maxBreakMinutes: number;
+  currentStartTime: string;
+  currentEndTime: string;
+  venue: string | null;
+  bookedCount: number;
   onClose: () => void;
   onSaved: (settings: {
     maxAttendees: number;
@@ -25,6 +28,8 @@ interface RosterSettingsModalProps {
     message: string;
     amBreakMinutes: number;
     pmBreakMinutes: number;
+    startTime: string;
+    endTime: string;
   }) => void;
 }
 
@@ -39,7 +44,10 @@ export default function RosterSettingsModal({
   currentMessage,
   currentAmBreakMinutes,
   currentPmBreakMinutes,
-  maxBreakMinutes,
+  currentStartTime,
+  currentEndTime,
+  venue,
+  bookedCount,
   onClose,
   onSaved,
 }: RosterSettingsModalProps) {
@@ -50,6 +58,12 @@ export default function RosterSettingsModal({
   const [message, setMessage] = useState(currentMessage);
   const [amBreakMinutes, setAmBreakMinutes] = useState(String(currentAmBreakMinutes));
   const [pmBreakMinutes, setPmBreakMinutes] = useState(String(currentPmBreakMinutes));
+  // Times as HH:MM for the time inputs (the database stores HH:MM:SS).
+  const [startTime, setStartTime] = useState(String(currentStartTime || '').slice(0, 5));
+  const [endTime, setEndTime] = useState(String(currentEndTime || '').slice(0, 5));
+  const timesChanged =
+    startTime !== String(currentStartTime || '').slice(0, 5) ||
+    endTime !== String(currentEndTime || '').slice(0, 5);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -93,14 +107,51 @@ export default function RosterSettingsModal({
       return;
     }
 
-    if (parsedAmBreak + parsedPmBreak > maxBreakMinutes) {
-      setErrorMessage(`The total break allocation cannot exceed the scheduled session length of ${formatDuration(maxBreakMinutes)}.`);
+    const startMinutes = timeToMinutes(startTime);
+    const endMinutes = timeToMinutes(endTime);
+    if (startMinutes === null || endMinutes === null) {
+      setErrorMessage('Please enter both a start time and a finish time.');
+      return;
+    }
+
+    if (endMinutes <= startMinutes) {
+      setErrorMessage('The finish time must be after the start time.');
+      return;
+    }
+
+    const sessionMinutes = endMinutes - startMinutes;
+    if (parsedAmBreak + parsedPmBreak > sessionMinutes) {
+      setErrorMessage(`The total break allocation cannot exceed the scheduled session length of ${formatDuration(sessionMinutes)}.`);
       return;
     }
 
     setSaving(true);
 
     try {
+      // Same room clash check as when a session is scheduled (this session itself is left out).
+      if (timesChanged && venue) {
+        const { data: clashes, error: clashError } = await supabase
+          .from('training_events')
+          .select('id, start_time, end_time, courses(name)')
+          .eq('event_date', eventDate)
+          .eq('location', venue)
+          .neq('id', eventId)
+          .filter('start_time', 'lt', `${endTime}:00`)
+          .filter('end_time', 'gt', `${startTime}:00`);
+
+        if (clashError) throw clashError;
+
+        if (clashes && clashes.length > 0) {
+          const clash = clashes[0] as { start_time?: string | null; end_time?: string | null; courses?: { name?: string | null } | { name?: string | null }[] | null };
+          const clashCourse = Array.isArray(clash.courses) ? clash.courses[0]?.name : clash.courses?.name;
+          setErrorMessage(
+            `Room clash: ${venue} is already booked for ${clashCourse || 'another session'} (${String(clash.start_time || '').slice(0, 5)} - ${String(clash.end_time || '').slice(0, 5)}) that day. Choose different times.`
+          );
+          setSaving(false);
+          return;
+        }
+      }
+
       const { data: overrides, error: overrideLookupError } = await supabase
         .from('course_event_overrides')
         .select('id')
@@ -145,6 +196,8 @@ export default function RosterSettingsModal({
           notes: cleanedMessage || null,
           am_break_minutes: parsedAmBreak,
           pm_break_minutes: parsedPmBreak,
+          start_time: `${startTime}:00`,
+          end_time: `${endTime}:00`,
         })
         .eq('id', eventId);
 
@@ -156,6 +209,8 @@ export default function RosterSettingsModal({
         message: cleanedMessage,
         amBreakMinutes: parsedAmBreak,
         pmBreakMinutes: parsedPmBreak,
+        startTime: `${startTime}:00`,
+        endTime: `${endTime}:00`,
       });
     } catch (error: unknown) {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to save roster settings.');
@@ -197,6 +252,41 @@ export default function RosterSettingsModal({
         </div>
 
         <form onSubmit={handleSave} className="space-y-5">
+          <div>
+            <label style={{ color: isDark ? '#cbd5e1' : '#475569' }} className="mb-2 block text-[10px] font-black uppercase tracking-widest">
+              Session times
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span style={{ color: isDark ? '#94a3b8' : '#64748b' }} className="mb-1 block text-[10px] font-bold uppercase">Start</span>
+                <input
+                  type="time"
+                  value={startTime}
+                  onChange={(event) => setStartTime(event.target.value)}
+                  aria-label="Start time"
+                  style={inputStyle}
+                  className="w-full rounded-xl border p-3 text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <span style={{ color: isDark ? '#94a3b8' : '#64748b' }} className="mb-1 block text-[10px] font-bold uppercase">Finish</span>
+                <input
+                  type="time"
+                  value={endTime}
+                  onChange={(event) => setEndTime(event.target.value)}
+                  aria-label="Finish time"
+                  style={inputStyle}
+                  className="w-full rounded-xl border p-3 text-sm font-bold outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+            {timesChanged && bookedCount > 0 && (
+              <p className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-bold text-amber-600">
+                {bookedCount} {bookedCount === 1 ? 'person is' : 'people are'} booked on this session. They won&apos;t be emailed about the new times, so please let them know. Anyone already signed in keeps the minutes late recorded against the old start time.
+              </p>
+            )}
+          </div>
+
           <div>
             <label style={{ color: isDark ? '#cbd5e1' : '#475569' }} className="mb-2 block text-[10px] font-black uppercase tracking-widest">
               Booking limit

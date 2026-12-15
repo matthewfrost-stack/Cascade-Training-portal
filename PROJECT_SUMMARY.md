@@ -350,6 +350,12 @@ Always-on workspace constraints that apply to every agent invocation.
 
 ## 11. Current Development Status
 
+### Edit session times after booking (2026-12-15)
+
+- **Roster → ⚙ Settings** (admin, scheduler) now has **Session times** (Start / Finish) above the booking limit. Saves `training_events.start_time/end_time` (RLS already lets schedulers/admins write; no SQL). Checks: both times needed, finish after start, breaks fit in the new length, and the same room clash check as Schedule (same date + venue, this session left out) — a clash blocks the save.
+- The booking pop-up header, paid time and the 10 s roster refresh read the times from the event (`rosterSettings.startTime/endTime`), so they update straight away; training hours / Intelligence Hub use the event times already.
+- No email to booked people (staff emails not on yet): an amber note tells the user to let them know, and that sign-ins already recorded keep their minutes late against the old start. Files: `RosterSettingsModal.tsx`, `BookingModal.tsx`.
+
 ### Expiry in the booking list; Expiry Checker removed (2026-12-08)
 - **Add Staff labels:** in `BookingModal` → Add Staff, each person shows where they are on the session's course, from `/api/booking-calendar/course-status?eventId=` (NEW, service client because of RLS; managers/schedulers only get people linked to their homes). Calendar events use `courses`, the matrix uses `training_courses`, so they are matched by name ("X" = "X (Careskills)", `canonicalCourseName`). Latest completion across all homes wins. Colours follow the matrix: green in date / One-Off, amber expires within 2 months, red expired or no expiry date; a small "Allocated" line if also allocated. No date → the matrix's words: Allocated (+ Exp date if any), Not Yet Due, N/A, or Missing (no record). If the course is on no matrix, no labels and a one-line note.
 - **Urgency order:** within each home, red → amber → Missing → Allocated → Not Yet Due → green → N/A, then soonest expiry, then name. Search box unchanged.
@@ -588,4 +594,4 @@ Edit `src/lib/permissions.ts` — all permission gates read from here.
 
 ---
 
-*Last updated: 2026-12-08*
+*Last updated: 2026-12-15*
