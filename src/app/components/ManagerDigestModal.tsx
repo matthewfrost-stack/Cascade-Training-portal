@@ -141,7 +141,7 @@ export default function ManagerDigestModal({ onClose, inline = false }: { onClos
   const missingEmail = status?.homes.filter((home) => !home.managerEmail) || [];
 
   return (
-    <div className={inline ? '' : 'fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50'} role={inline ? undefined : 'dialog'} aria-modal={inline ? undefined : true} aria-labelledby="manager-digest-title">
+    <div className={inline ? '' : 'fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center-safe overflow-y-auto justify-center p-4 z-50'} role={inline ? undefined : 'dialog'} aria-modal={inline ? undefined : true} aria-labelledby="manager-digest-title">
       <div style={{ backgroundColor: isDark ? '#1e293b' : '#ffffff', borderColor: isDark ? '#334155' : '#cbd5e1' }} className={inline ? 'rounded-2xl p-5 w-full flex flex-col shadow-sm border' : 'rounded-3xl p-6 sm:p-8 w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl border'}>
         <div className="flex justify-between items-start mb-2 gap-4">
           <div>

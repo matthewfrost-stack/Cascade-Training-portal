@@ -220,7 +220,7 @@ export default function RosterSettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-md">
+    <div className="fixed inset-0 z-[60] flex items-center-safe overflow-y-auto justify-center bg-slate-900/60 p-4 backdrop-blur-md">
       <div
         style={{
           backgroundColor: isDark ? '#1e293b' : '#ffffff',

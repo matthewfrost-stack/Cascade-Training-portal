@@ -111,7 +111,7 @@ export default function AttendanceReasonsModal({ onClose }: { onClose: () => voi
   const secondary = { backgroundColor: isDark ? '#334155' : '#cbd5e1', color: text };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 z-50">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center-safe overflow-y-auto justify-center p-4 z-50">
       <div
         style={{ backgroundColor: isDark ? '#1e293b' : '#ffffff', borderColor: isDark ? '#334155' : '#cbd5e1' }}
         className="rounded-3xl p-4 sm:p-8 w-full max-w-2xl shadow-2xl border max-h-[90vh] overflow-y-auto"

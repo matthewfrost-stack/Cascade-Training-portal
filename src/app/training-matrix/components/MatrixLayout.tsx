@@ -834,7 +834,7 @@ export function MatrixLayout() {
 
       {/* Edit Cell Modal */}
       {editingCell && (
-        <div className={`fixed inset-0 flex items-center justify-center z-50 ${isDark ? 'bg-black/60' : 'bg-black/40'}`} onClick={() => { setEditingCell(null); setEditDate(''); setEditStatus(null); }}>
+        <div className={`fixed inset-0 flex items-center-safe overflow-y-auto justify-center z-50 ${isDark ? 'bg-black/60' : 'bg-black/40'}`} onClick={() => { setEditingCell(null); setEditDate(''); setEditStatus(null); }}>
           <div className={`rounded-2xl p-6 shadow-2xl w-96 ${isDark ? 'bg-gray-900 border border-gray-800' : 'bg-white'}`} onClick={e => e.stopPropagation()}>
             <h3 className={`text-base font-black tracking-tight mb-4 ${isDark ? 'text-white' : 'text-gray-900'}`}>Update Training Record</h3>
             <div className="mb-4">
@@ -873,7 +873,7 @@ export function MatrixLayout() {
 
       {/* Bulk Edit Modal */}
       {bulkEditMode && (
-        <div className={`fixed inset-0 flex items-center justify-center z-50 ${isDark ? 'bg-black/60' : 'bg-black/40'}`} onClick={() => setBulkEditMode(false)}>
+        <div className={`fixed inset-0 flex items-center-safe overflow-y-auto justify-center z-50 ${isDark ? 'bg-black/60' : 'bg-black/40'}`} onClick={() => setBulkEditMode(false)}>
           <div className={`rounded-2xl p-6 shadow-2xl w-96 ${isDark ? 'bg-gray-900 border border-gray-800' : 'bg-white'}`} onClick={e => e.stopPropagation()}>
             <h3 className={`text-base font-black tracking-tight mb-4 ${isDark ? 'text-white' : 'text-gray-900'}`}>Bulk Update ({selectedCells.size} cells)</h3>
             <div className="mb-4">
