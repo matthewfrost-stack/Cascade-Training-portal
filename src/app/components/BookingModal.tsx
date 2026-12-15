@@ -746,41 +746,28 @@ export default function BookingModal({ event, onClose, onRefresh, onOpenChecklis
     if (!confirm(`Cancel this event? All ${roster.length} participants will be notified and removed.`)) return;
     
     try {
-      // Send cancellation emails to all participants in parallel
-      await Promise.allSettled(
-        roster.map(async (booking) => {
-          try {
-            await fetch('/api/send-booking-cancellation', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', ...getEmailTestHeaders() },
-              body: JSON.stringify({
-                staffId: booking.profile_id,
-                eventId: event.id,
-                reason: 'This event has been cancelled'
-              })
-            });
-          } catch (err) {
-            console.error('Failed to send cancellation email:', err);
-          }
-        })
-      );
-      
-      // Delete all bookings for this event
-      const { error: deleteBookingsError } = await supabase
-        .from('bookings')
-        .delete()
-        .eq('event_id', event.id);
-      
-      if (deleteBookingsError) throw deleteBookingsError;
-      
-      // Delete the event itself
-      const { error: deleteEventError } = await supabase
-        .from('training_events')
-        .delete()
-        .eq('id', event.id);
-      
-      if (deleteEventError) throw deleteEventError;
-      
+      // The server removes the session and its bookings first, then emails the
+      // people who were booked, so no one is told it's cancelled unless it is.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      const response = await fetch('/api/booking-calendar/cancel-event', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getEmailTestHeaders(),
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({ eventId: event.id }),
+      });
+      const result: { error?: string; removedBookings?: number; notEmailed?: number } =
+        await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error || `Could not cancel the session. (${response.status})`);
+
+      if ((result.notEmailed ?? 0) > 0) {
+        alert(`The session has been cancelled, but ${result.notEmailed} ${result.notEmailed === 1 ? 'person' : 'people'} could not be emailed. Please let them know yourself.`);
+      }
+
       onRefresh();
       onClose();
     } catch (error: unknown) {

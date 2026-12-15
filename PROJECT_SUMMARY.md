@@ -237,6 +237,7 @@ All routes are Next.js Route Handlers (server-side). Authentication is checked s
 | `/api/book-staff` | admin/scheduler/manager | Add staff to a booking (manager location-scoped) |
 | `/api/booking-calendar` | all roles | Fetch booking calendar events |
 | `/api/booking-calendar/summary` | all roles | Fetch calendar summary view |
+| `/api/booking-calendar/cancel-event` | admin, scheduler | ❌ Cancel Event: removes the session + bookings (copy kept in deleted_items), then emails those booked |
 | `/api/booking-calendar/roster-settings` | all (GET) / admin, scheduler (PUT) | Roster ⚙ Settings: booking limit for the day, roster message, breaks, session times |
 | `/api/booking-calendar/schedule` | admin/scheduler | Schedule Session: course + room lists (GET), create session with room clash check (POST) |
 | `/api/booking-calendar/course-status` | admin, scheduler, manager | Each person's matrix status for a session's course (Add Staff labels), role-scoped |
@@ -346,6 +347,11 @@ Always-on workspace constraints that apply to every agent invocation.
 
 - Schedulers saw empty **Course** and **Room** lists in Schedule Session. The pop-up read `courses`/`venues` with the browser client; when the browser's Supabase token is missing or stale, RLS returns no rows and no error (same cause as the matrix, see `/api/training-matrix`).
 - NEW `/api/booking-calendar/schedule` (admin, scheduler; service client): **GET** returns the course and room lists, **POST** creates the session with the same checks as before (finish after start, breaks fit, room clash on every day, Team Teach Level 2 also books the next day). `ScheduleModal.tsx` now uses it and shows a red message instead of empty lists if loading fails. Schedulers still cannot add courses or rooms (user's decision). No SQL.
+
+### Cancel Event through the server, emails only after it's gone (2026-12-15)
+
+- NEW `/api/booking-calendar/cancel-event` (POST, admin, scheduler). Order: load the session + bookings (with each person's email) → keep a best-effort copy in `deleted_items` (`entity_type 'training_event'`, snapshot of the event and its bookings, for putting back by hand) → delete bookings → delete the session and confirm it was removed → only then send the "booking cancelled" emails (same `sendBookingCancellationEmail`, test-mode headers passed through). Returns `emailed` / `notEmailed`.
+- `BookingModal.handleCancelEvent` calls it instead of emailing first then deleting from the browser (a stale sign-in could block the delete silently: people were emailed while the session stayed). If anyone couldn't be emailed, the user is told to let them know. Only `booking_checklists` reference `training_events` (ON DELETE CASCADE). No SQL.
 
 ### Roster Settings load and save through the server (2026-12-15)
 
