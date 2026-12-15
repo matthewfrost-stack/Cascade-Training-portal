@@ -215,7 +215,6 @@ All routes are Next.js Route Handlers (server-side). Authentication is checked s
 |---|---|---|
 | `/api/add-staff` | admin | Create a new staff member (auth user + profile + matrix init with retry) |
 | `/api/delete-staff` | admin | Delete a staff member |
-| `/api/force-delete-profile` | admin | Force-remove a profile and auth user |
 | `/api/profile` | session | Get/update the current user's profile (rollback-safe email sync) |
 | `/api/admin/reset-user-password` | admin | Admin sets a user's password directly |
 | `/api/auth/sign-out` | none | Revoke token and clear auth cookies |
@@ -224,13 +223,10 @@ All routes are Next.js Route Handlers (server-side). Authentication is checked s
 | `/api/auth/forgot-password` | **public** | Self-service reset: always replies the same, sends the email after the response (`after()`); max 3 per address per hour (from `email_logs`) plus a soft per-IP limit |
 | `/api/courses/expiring` | all roles | Get certifications expiring within N days |
 | `/api/courses/expired` | all roles | Get expired certifications |
-| `/api/courses/by-location` | all roles | Get courses for a location |
-| `/api/courses/locations` | all roles | Get course/location data |
 | `/api/courses/allocated-training` | all roles | Get allocated training records |
 | `/api/update-course` | admin | Update a training record (completion date, expiry, override) |
 | `/api/bulk-update-training` | admin+ | Batch update multiple training records |
 | `/api/training-matrix` | all roles | Fetch the full matrix data (location-scoped) |
-| `/api/training-matrix/records` | all roles | Fetch individual training records (location-scoped) |
 | `/api/training-matrix/bootstrap` | all roles | Bootstrap matrix data for a location |
 | `/api/training-matrix/import-csv` | admin | Import training matrix from CSV |
 | `/api/reports/compliance` | admin/scheduler/manager | Compliance overview (all scoped homes) or one home (`?locationId=`), hours for `from`/`to` |
@@ -247,7 +243,6 @@ All routes are Next.js Route Handlers (server-side). Authentication is checked s
 | `/api/admin/checklist-template` | admin | Manage reusable checklist templates |
 | `/api/send-booking-confirmation` | admin/scheduler | Send a confirmation email for a booking |
 | `/api/send-booking-cancellation` | admin/scheduler | Send a cancellation email |
-| `/api/send-course-notification` | admin/scheduler | Send a general course notification email |
 | `/api/email/send` | admin/scheduler | Send an arbitrary email (generic error response, no SMTP leak) |
 | `/api/email-logs` | admin/scheduler | Retrieve email send history |
 | `/api/atlas/import` | admin | Parse and import an Atlas Excel export (schema-aware) |
@@ -259,17 +254,12 @@ All routes are Next.js Route Handlers (server-side). Authentication is checked s
 | `/api/qualifications` | admin/manager/scheduler | List and create NVQ/Diploma qualification leads (location-scoped) |
 | `/api/qualifications/[id]` | admin/manager/scheduler | Update or delete a qualification lead (location-scoped) |
 | `/api/qualifications/[id]/timeline` | admin/manager/scheduler | Add timeline events to a qualification lead |
-| `/api/staff/by-location` | all roles | Get staff for a location (staff see only themselves) |
 | `/api/locations/user-locations` | all roles | Get locations the user has access to |
 | `/api/remove-staff-from-location` | admin/scheduler | Remove a staff member from a location |
 | `/api/archive` | admin | Archive old or inactive records |
 | `/api/archive/delete-booking` | admin/scheduler | Delete an archived booking |
 | `/api/archive/remove-location-course` | admin/scheduler | Remove a course from a location |
-| `/api/cleanup-orphaned-profiles` | admin | Remove profile rows with no matching auth user |
-| `/api/send-password-reset` | admin | Send a password reset email to a staff member |
 | `/api/test-email` | admin/scheduler | Send a test email to verify SMTP configuration |
-| `/api/debug-email-config` | admin | Inspect email configuration (masked values) |
-| `/api/debug-profiles` | admin | Inspect profile data for debugging |
 | `/api/version` | none | Returns current build timestamp (used by UpdateNotification) |
 
 ---
@@ -349,6 +339,11 @@ Always-on workspace constraints that apply to every agent invocation.
 ---
 
 ## 11. Current Development Status
+
+### Unused code removed (2026-12-15)
+
+- Nothing imported or called these, so they were deleted (no change to what anyone sees). **Components:** `ChangePasswordModal`, `ProfileDropdown` (old header menu, replaced by `FixedHeader`), `CourseOverrideModal`, `ExportRosterButton`, `HomeButton`, `RosterModal`, `SendEmailModal`, `TroubleshootingChecklist`. **API routes:** `/api/debug-profiles`, `/api/debug-email-config`, `/api/force-delete-profile`, `/api/cleanup-orphaned-profiles`, `/api/send-password-reset` (Admin reset uses `/api/admin/reset-user-password`), `/api/send-course-notification`, `/api/staff/by-location`, `/api/courses/by-location`, `/api/courses/locations`, `/api/training-matrix/records` (matrix loading moved to `/api/training-matrix` in 8a30552).
+- Kept on purpose: `/api/integrations/sign-in-app/webhook` (called by Sign In App from outside) and `/api/matrix-headers` (Course Breakdown). Old docs in `docs/archive/` still mention some removed routes; they are history only.
 
 ### Change your own password on My Profile (2026-12-15)
 
